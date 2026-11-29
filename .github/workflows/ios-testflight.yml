@@ -334,6 +334,12 @@ jobs:
             IPHONEOS_DEPLOYMENT_TARGET=17.0 \
             CODE_SIGN_IDENTITY="Apple Distribution"
 
+      - name: Verify archived iOS SDK
+        uses: crmitchelmore/app-ci/actions/verify-ios-sdk@de84525fcece8403cb4e2bc8a22e9d51f17c9f30 # v1.2.0
+        with:
+          archive: ${{ runner.temp }}/App.xcarchive
+          minimum-major: '27'
+
       - name: Upload debug symbols to Sentry
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -445,117 +451,16 @@ jobs:
         run: node --test scripts/distribute-testflight.test.mjs
 
       - name: Wait for App Store Connect processing
-        uses: actions/github-script@v9
+        uses: crmitchelmore/app-ci/actions/wait-for-ios-build@de84525fcece8403cb4e2bc8a22e9d51f17c9f30 # v1.2.0
         id: poll
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-          APP_ID: ${{ secrets.IOS_APP_ID }}
-          VERSION: ${{ needs.build-and-upload.outputs.version }}
-          BUILD_NUMBER: ${{ needs.build-and-upload.outputs.build_number }}
         with:
-          script: |
-            const crypto = require('crypto');
-            
-            // Generate JWT for App Store Connect API
-            function makeJWT(keyId, issuerId, privateKey) {
-              const header = {
-                alg: 'ES256',
-                kid: keyId,
-                typ: 'JWT'
-              };
-              
-              const now = Math.floor(Date.now() / 1000);
-              const payload = {
-                iss: issuerId,
-                iat: now,
-                exp: now + 1200,  // 20 minutes
-                aud: 'appstoreconnect-v1'
-              };
-              
-              const base64Header = Buffer.from(JSON.stringify(header)).toString('base64url');
-              const base64Payload = Buffer.from(JSON.stringify(payload)).toString('base64url');
-              const signatureInput = `${base64Header}.${base64Payload}`;
-              
-              // Use ieee-p1363 encoding for ES256 (required for App Store Connect)
-              const keyObject = crypto.createPrivateKey(privateKey);
-              const sign = crypto.createSign('SHA256');
-              sign.update(signatureInput);
-              const signature = sign.sign({key: keyObject, dsaEncoding: 'ieee-p1363'}, 'base64url');
-              
-              return `${signatureInput}.${signature}`;
-            }
-            
-            let jwt = makeJWT(
-              process.env.ASC_KEY_ID,
-              process.env.ASC_ISSUER_ID,
-              process.env.ASC_PRIVATE_KEY
-            );
-            
-            const appId = process.env.APP_ID;
-            const version = process.env.VERSION;
-            const buildNumber = process.env.BUILD_NUMBER;
-            
-            // Poll for processed build
-            const maxAttempts = 150; // 150 minutes max (Apple processing can be slow)
-            const intervalMs = 60000; // 1 minute
-            
-            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-              core.info(`⏳ Polling attempt ${attempt}/${maxAttempts} for version ${version} build ${buildNumber}...`);
-              
-              // filter[preReleaseVersion.version] filters by CFBundleShortVersionString (marketing version)
-              // filter[version] filters by CFBundleVersion (build number) — do NOT use for marketing version
-              const url = `https://api.appstoreconnect.apple.com/v1/builds?filter[app]=${appId}&filter[preReleaseVersion.version]=${version}&filter[processingState]=VALID&sort=-uploadedDate&limit=10`;
-              
-              const response = await fetch(url, {
-                headers: {
-                  'Authorization': `Bearer ${jwt}`,
-                  'Content-Type': 'application/json'
-                }
-              });
-              
-              if (!response.ok) {
-                const text = await response.text();
-                core.warning(`API error: ${response.status} - ${text}`);
-              } else {
-                const data = await response.json();
-                
-                if (data.data && data.data.length > 0) {
-                  // Find the build matching our exact build number
-                  // ASC API returns build number as either 'version' or 'buildNumber' attribute
-                  const build = data.data.find(b => {
-                    const bn = b.attributes?.version || b.attributes?.buildNumber;
-                    return bn === buildNumber;
-                  });
-                  if (build) {
-                    const bn = build.attributes?.version || build.attributes?.buildNumber;
-                    core.info(`✅ Build processed! ID: ${build.id}, buildNumber: ${bn}`);
-                    core.setOutput('build_id', build.id);
-                    return;
-                  } else {
-                    const found = data.data.map(b => b.attributes?.version || b.attributes?.buildNumber).join(', ');
-                    core.info(`Found ${data.data.length} builds [${found}] but none match buildNumber ${buildNumber}`);
-                  }
-                }
-              }
-              
-              if (attempt < maxAttempts) {
-                core.info(`Build not ready yet. Waiting ${intervalMs/1000}s...`);
-                await new Promise(r => setTimeout(r, intervalMs));
-                
-                // Refresh JWT for long polling sessions
-                if (attempt % 10 === 0) {
-                  jwt = makeJWT(
-                    process.env.ASC_KEY_ID,
-                    process.env.ASC_ISSUER_ID,
-                    process.env.ASC_PRIVATE_KEY
-                  );
-                }
-              }
-            }
-            
-            core.setFailed('Timed out waiting for build processing');
+          app-id: ${{ secrets.IOS_APP_ID }}
+          version: ${{ needs.build-and-upload.outputs.version }}
+          build: ${{ needs.build-and-upload.outputs.build_number }}
 
       - name: Distribute to TestFlight testers
         if: success()

@@ -154,19 +154,8 @@ jobs:
           java-version: '17'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-      - name: Build Android app
-        run: ./gradlew assembleDebug --no-daemon
-      - name: Run Android unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+      - name: Build Android app and run unit tests
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
       - name: Upload Android preview APK
         uses: actions/upload-artifact@v7
         with:

@@ -3,6 +3,12 @@
 Read [.github/copilot-instructions.md](.github/copilot-instructions.md) for the
 project rules. This file adds guidance shared across agent tools.
 
+## Batched Alphas
+
+Several reviewed PRs may share one Alpha. Start a batch branch at current main, merge the selected member heads and list each PR and full SHA in the batch PR. Run the required checks on the combined revision. Refresh or exclude a member if its head changes before landing. Carry forward issue-closing references and reconcile each included PR after the combined merge lands.
+
+Choose a squash title and body that preserve the highest version bump required by the members, including breaking changes. Verify the TestFlight build against the combined main revision.
+
 ## Apple documentation (Sosumi)
 
 Apple Developer documentation needs JavaScript, so agents can't read

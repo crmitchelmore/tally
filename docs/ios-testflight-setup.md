@@ -126,8 +126,8 @@ base64 -w 0 /path/to/profile.mobileprovision | xclip -selection clipboard
 3. **Submit to App Store** (`.github/workflows/ios-app-store.yml`, ~30 min)
    - Captures fresh iPhone/iPad screenshots (`store-assets.yml`)
    - Moves the editable App Store version to the release version, attaches the build and replaces screenshots via the App Asset Library
-   - Submits for App Review (skipped, with a summary note, while another version is already in review or awaiting release)
-   - Dispatch it manually to resubmit an existing build; `dry_run` reports App Store Connect state without changes
+   - Before dispatch, run the shared `apple-store-preflight` skill against the signed archive and listing. Supply the exact candidate build number; the shared `app-ci` review gate blocks writes when another version or build owns the review slot.
+   - Dispatch manually; `dry_run` reads App Store Connect without changing anything. After a submission, the shared gate verifies the version and attached build. Waiting for review is not approval.
 
 ### Build Numbers
 

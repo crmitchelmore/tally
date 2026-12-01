@@ -58,11 +58,22 @@ To force a release for non-standard commit types, use `fix:` or `feat:` prefix a
 
 ## App Store Connect API
 
-When working with the ASC API (`/v1/builds`):
+When working with the ASC API:
 - `filter[version]` filters by **CFBundleVersion** (build number like `26021158`), NOT marketing version
 - `filter[preReleaseVersion.version]` filters by **CFBundleShortVersionString** (marketing version like `1.2.0`)
 - Build number in API responses may appear as `attributes.version` or `attributes.buildNumber` — check both
 - ASC JWT signing requires ES256 with `dsaEncoding: 'ieee-p1363'`
+- `filter[identifier]` on `/v1/bundleIds` can return prefix matches (`app.tally.ios` also returns `app.tally.ios.widget`): never take `data[0]`; request enough results and select `item.attributes.identifier === identifier` exactly, as `.github/workflows/ios-testflight.yml` does, and apply the same exact-match rule to any filtered lookup that picks a signing asset
+- Provisioning profile names are limited to 50 characters: keep generated names short (the workflow uses `Tally App|Widget App Store CI <timestamp>`) and don't embed full bundle identifiers
+
+## iOS App Extensions (Tuist)
+
+When adding or changing an app extension target (`product: .appExtension`, for example `ios/Packages/TallyWidgetExtension`), the release build needs all of these in the same pull request:
+- **Embed it:** add `.project(target: "<Extension>", path: "../Packages/<Extension>")` to the App target's `dependencies` in `ios/App/Project.swift`. A shared framework dependency alone does not ship the extension.
+- **App Group:** use the registered `group.app.tally-tracker.shared`. It is a literal in three places (`ios/App/Project.swift` `appGroupIdentifier`, `ios/Packages/TallyWidgetExtension/Project.swift` entitlements, `TallyWidgetShared/WidgetDataStore.swift`); change all three together.
+- **Signing:** each bundle ID needs its own App Store profile. Give the extension Release settings that read a dedicated Tuist environment value (as `Environment.widgetProvisioningProfileSpecifier` does), and extend `ios-testflight.yml` to create the profile, pass `TUIST_<NAME>_PROVISIONING_PROFILE_SPECIFIER` and map the bundle in the export options `provisioningProfiles`.
+- **Version:** add the extension's generated Info.plist to the "Update version and build number" step in `ios-testflight.yml` so it matches the app.
+- **CI does not prove signing:** CI simulator builds pass `CODE_SIGNING_ALLOWED=NO` (`.github/workflows/ci.yml`), so passing CI does not prove release signing works.
 
 ## Cross-Platform API Contracts
 
@@ -80,6 +91,16 @@ When modifying API endpoints:
 2. Compare expected model structure vs actual response
 3. Check for missing fields, wrong nesting, or case mismatches
 
+## Calendar Dates
+
+Entry `date`, challenge `startDate`/`endDate` and "today" comparisons are calendar days (`YYYY-MM-DD`) in the user's local time zone, not UTC instants. Treating them as UTC shifts them by a day near midnight for users outside UTC.
+
+- **Web:** don't derive them with `toISOString().split("T")[0]` or `.slice(0, 10)`, and don't parse them with `new Date("YYYY-MM-DD")` (that is UTC midnight). Format with local getters (zero-padded `getFullYear()`, `getMonth() + 1`, `getDate()`), as `toISODate` in `tally-web/src/components/stats/burn-up-chart.tsx` does, and parse with `new Date(dateStr + "T00:00:00")`.
+- **iOS:** a date-only `ISO8601DateFormatter` (`.withFullDate`) must set `timeZone` to the current zone (see `CalendarDay.formatter(timeZone:)` in `TallyFeatureChallenges`); compare days with `Calendar.current.startOfDay`.
+- **UTC is fine** for full timestamps (`createdAt`), export/backup filenames, and server validation that falls back to UTC only when no IANA `timeZone` is supplied (`docs/api-keys.md`).
+
+The Tessl verifier `verifiers/calendar-day-local-time.json` (configured in `tessl.json`) checks changed web and iOS files for these mistakes: `tessl change verify`.
+
 ## Convex Deployment
 
 Convex functions live in `tally-web/convex/` and deploy separately from the Vercel web app. The **Deploy Production** workflow (`.github/workflows/deploy-production.yml`) runs on every push to `main`: it builds the web app, deploys Convex with `bunx convex deploy` behind the target guard `scripts/verify-convex-target.cjs`, checks the deployed backend with `scripts/verify-backend-capability.cjs`, and only then deploys Vercel. Convex schema and mutation changes ship when they merge to `main`.
@@ -89,9 +110,11 @@ Convex functions live in `tally-web/convex/` and deploy separately from the Verc
 When modifying Convex schema or mutations:
 1. Update `tally-web/convex/schema.ts` with new fields
 2. Update `tally-web/convex/*.ts` mutations to accept/return new fields
-3. Update `tally-web/src/app/api/v1/_lib/convex-server.ts` TypeScript types
-4. Update API routes to pass new fields through
-5. Merge to `main`; Deploy Production deploys Convex before Vercel
+3. Authorize every exported `mutation`/`query` with a helper from `tally-web/convex/access.ts` (`requireOwner`, `requireChallengeOwner`, `requireEntryOwner`, `requireUserOwner`). Scoped API-key functions (`tally-web/convex/apiKeys.ts`) instead authenticate the hashed key digest against the `apiKeys` table and take the owner from the stored key record. Never authorize by comparing a document's `userId` with an `args` value, which the caller controls. Use `internalMutation`/`internalQuery` for server-only functions.
+4. Update `tally-web/src/app/api/v1/_lib/convex-server.ts` TypeScript types
+5. Validate every new request field in `tally-web/src/app/api/v1/_lib/validate.ts`, in both the create and update validators (for example `validateCreateChallenge` and `validateUpdateChallenge`), so bad input returns 400 rather than a Convex 500. For user data, carry the field through `exportUserData`/`importUserData` in `tally-web/src/app/api/v1/_lib/store.ts`.
+6. Update API routes to pass new fields through
+7. Merge to `main`; Deploy Production deploys Convex before Vercel
 
 Convex deploys before the web release, so keep backend changes additive: the currently deployed web app must keep working against the new schema.
 
@@ -170,6 +193,8 @@ HONEYCOMB_API_KEY
 - Clerk uses separate dev/prod environments; map dev keys to preview/development and prod keys to production.
 - Next.js inlines `NEXT_PUBLIC_*` variables at build time. In CI/build environments, set base keys (for example `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`) and do not rely only on suffixed variants like `_DEV`/`_PROD`.
 - Use `clerkMiddleware()` in `tally-web/src/middleware.ts` with App Router patterns (not `authMiddleware`).
+- Any route not in `isPublicRoute` (`tally-web/src/middleware.ts`) redirects signed-out visitors to `/sign-in` (`/api/*` returns 401). A page meant for signed-out visitors, or an existing page newly linked from the landing page, store listings or emails (as with `/ios`, `/android`, `/privacy`, `/support`, `/delete-account`), must be added to `isPublicRoute` in the same change and checked signed out.
+- Never make `/app(.*)` or user-data `/api/v1/*` routes public. Scoped API-key access stays limited to the method/path pairs already in middleware.
 
 ## Next.js/Vercel Pitfalls
 

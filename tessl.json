@@ -1,0 +1,41 @@
+{
+  "verify": {
+    "groups": {
+      "calendar-dates": {
+        "path": "verifiers/calendar-day-*.json",
+        "level": "error",
+        "include": [
+          "tally-web/src/**/*.ts",
+          "tally-web/src/**/*.tsx",
+          "ios/**/*.swift"
+        ],
+        "exclude": [
+          "**/*.test.*",
+          "tally-web/src/app/api/**",
+          "ios/**/Tests/**"
+        ],
+        "content": {
+          "regexAny": [
+            "toISOString\\(\\)",
+            "\\.slice\\(0,\\s*10\\)",
+            "new Date\\(",
+            "ISO8601DateFormatter",
+            "CalendarDay\\."
+          ]
+        }
+      },
+      "convex": {
+        "path": "verifiers/convex-*.json",
+        "level": "error",
+        "include": ["tally-web/convex/*.ts"],
+        "exclude": [
+          "tally-web/convex/_generated/**",
+          "tally-web/convex/schema.ts",
+          "tally-web/convex/auth.config.ts",
+          "tally-web/convex/access.ts"
+        ],
+        "content": { "regexAny": ["\\b(mutation|query)\\s*\\(\\s*\\{"] }
+      }
+    }
+  }
+}

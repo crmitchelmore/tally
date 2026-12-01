@@ -396,22 +396,28 @@ jobs:
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          VERSION: ${{ steps.params.outputs.VERSION }}
+          BUILD: ${{ steps.build_number.outputs.BUILD_NUMBER }}
         run: |
+          set -euo pipefail
           if [ ! -f "$ASC_KEY_PATH" ]; then
             echo "Error: Missing App Store Connect key at $ASC_KEY_PATH"
             exit 1
           fi
           chmod 600 "$ASC_KEY_PATH"
 
-          # Find the actual IPA file (name may vary based on scheme/target)
-          IPA_FILE=$(find $RUNNER_TEMP/export -name "*.ipa" | head -n 1)
-          echo "Found IPA: $IPA_FILE"
-          
-          if [ -z "$IPA_FILE" ]; then
-            echo "Error: No IPA file found in export directory"
-            ls -la $RUNNER_TEMP/export/
+          ipas=("$RUNNER_TEMP"/export/*.ipa)
+          if [[ ${#ipas[@]} -ne 1 || ! -f "${ipas[0]}" ]]; then
+            echo "Expected exactly one exported IPA" >&2
             exit 1
           fi
+          IPA_FILE=${ipas[0]}
+          xcrun altool --validate-app "$IPA_FILE" \
+            --apiKey "$APP_STORE_CONNECT_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+          digest=$(shasum -a 256 "$IPA_FILE" | cut -d' ' -f1)
+          printf 'Apple validated exported IPA %s (%s); SHA-256: `%s` at `%s`.\n' \
+            "$VERSION" "$BUILD" "$digest" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
           # Upload using xcrun notarytool/altool
           xcrun altool --upload-app \

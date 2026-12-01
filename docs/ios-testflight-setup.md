@@ -114,7 +114,9 @@ base64 -w 0 /path/to/profile.mobileprovision | xclip -selection clipboard
    - Generates Xcode project with Tuist
    - Archives the app
    - Exports signed IPA
-   - Uploads to App Store Connect
+   - Runs Apple's `altool --validate-app` on the exact exported IPA, records its
+     version/build, source and SHA-256 in the job summary, then uploads that file.
+     The public workflow does not distribute the IPA, profiles or dSYMs.
 
 2. **Poll & Distribute** (~5-60 min)
    - Waits for App Store Connect processing
@@ -126,7 +128,8 @@ base64 -w 0 /path/to/profile.mobileprovision | xclip -selection clipboard
 3. **Submit to App Store** (`.github/workflows/ios-app-store.yml`, ~30 min)
    - Captures fresh iPhone/iPad screenshots (`store-assets.yml`)
    - Moves the editable App Store version to the release version, attaches the build and replaces screenshots via the App Asset Library
-   - Before dispatch, run the shared `apple-store-preflight` skill against the signed archive and listing. Supply the exact candidate build number; the shared `app-ci` review gate blocks writes when another version or build owns the review slot.
+   - Before dispatch, use the shared `apple-store-preflight` skill for the source, listing and reviewer journey. Check the matching TestFlight job's IPA validation evidence. For an independent bundle inspection, use the skill's `--app` on a privately retained IPA with that digest; a fresh rebuild is not proof about the submitted binary. Older CI runs without a retained IPA or validation record do not supply this evidence.
+   - Supply the exact candidate build number; the shared `app-ci` review gate blocks writes when another version or build owns the review slot. For a corrected rejection, verify the reviewer's finding was addressed before dispatch.
    - Dispatch manually; `dry_run` reads App Store Connect without changing anything. After a submission, the shared gate verifies the version and attached build. Waiting for review is not approval.
 
 ### Build Numbers

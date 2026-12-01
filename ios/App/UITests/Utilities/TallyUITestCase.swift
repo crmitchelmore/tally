@@ -70,8 +70,14 @@ extension XCUIElement {
             return
         }
         tap()
-        typeKey("a", modifierFlags: .command)
-        typeText(text)
+        let displayedLength = (value as? String)?.count ?? 0
+        // A centre tap may put the caret before a digit. Move past the entire
+        // displayed number, including grouping separators, before clearing it.
+        for _ in 0..<displayedLength {
+            typeKey(.rightArrow, modifierFlags: [])
+        }
+        let backspaces = String(repeating: XCUIKeyboardKey.delete.rawValue, count: displayedLength)
+        typeText(backspaces + text)
     }
 }
 

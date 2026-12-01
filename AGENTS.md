@@ -5,6 +5,8 @@ project rules. This file adds guidance shared across agent tools.
 
 ## Alpha completion
 
+When the required checks pass, start the build and distribute it to internal Alpha testers without waiting for the owner to initiate either step. Verify the affected flows on each applicable platform and report any remaining device checks for the owner’s Alpha review. Stable release requires separate authorization.
+
 Keep each task open until its changes have shipped to Alpha. For iOS, verify that the TestFlight build comes from a revision containing the change, that Apple has finished processing it, and that the configured Alpha testers have access. Record the shipped revision, version, build number and release run in the completion report. If distribution is blocked, report the blocker and keep the task open.
 
 ## Batched Alphas

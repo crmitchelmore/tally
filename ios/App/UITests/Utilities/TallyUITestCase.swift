@@ -48,17 +48,6 @@ class TallyUITestCase: XCTestCase {
         element.tap()
     }
     
-    // MARK: - Text Entry
-    
-    func clearAndType(_ element: XCUIElement, text: String) {
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        if let currentValue = element.value as? String, !currentValue.isEmpty {
-            let deleteString = String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentValue.count)
-            element.typeText(deleteString)
-        }
-        element.typeText(text)
-    }
-    
     // MARK: - Accessibility Helpers
     
     func element(withIdentifier identifier: String) -> XCUIElement {
@@ -71,6 +60,19 @@ class TallyUITestCase: XCTestCase {
     
     func staticText(containing text: String) -> XCUIElement {
         app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+}
+
+extension XCUIElement {
+    func replaceText(with text: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard waitForExistence(timeout: 5) else {
+            XCTFail("Text field did not appear", file: file, line: line)
+            return
+        }
+        tap()
+        typeKey("a", modifierFlags: .command)
+        typeText(text)
+        XCTAssertEqual(value as? String, text, file: file, line: line)
     }
 }
 

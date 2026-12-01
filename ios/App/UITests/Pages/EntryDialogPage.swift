@@ -6,17 +6,6 @@ struct EntryDialogPage {
     
     // MARK: - Elements
     
-    var dialog: XCUIElement {
-        // Try identifier first, then fall back to sheet
-        let byId = app.otherElements["addEntrySheet"]
-        if byId.exists {
-            return byId
-        }
-        let sheet = app.sheets.firstMatch
-        _ = sheet.waitForExistence(timeout: 1)
-        return sheet
-    }
-    
     var countInput: XCUIElement {
         app.textFields["countInput"].firstMatch
     }
@@ -60,18 +49,10 @@ struct EntryDialogPage {
     
     // MARK: - Actions
     
-    func enterCount(_ count: String) {
-        if countInput.waitForExistence(timeout: 3) {
-            countInput.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-            if let existingText = countInput.value as? String, !existingText.isEmpty {
-                let deleteString = String(repeating: XCUIKeyboardKey.delete.rawValue, count: existingText.count)
-                countInput.typeText(deleteString)
-            }
-            countInput.typeText(count)
-            XCTAssertEqual(countInput.value as? String, count)
-        }
+    func enterCount(_ count: String, file: StaticString = #filePath, line: UInt = #line) {
+        countInput.replaceText(with: count, file: file, line: line)
     }
-    
+
     func incrementCount() {
         incrementButton.tap()
     }
@@ -125,7 +106,7 @@ struct EntryDialogPage {
     
     func assertIsVisible(file: StaticString = #file, line: UInt = #line) {
         XCTAssertTrue(
-            dialog.waitForExistence(timeout: 5) || countInput.waitForExistence(timeout: 5),
+            countInput.waitForExistence(timeout: 5),
             "Entry dialog should be visible",
             file: file,
             line: line

@@ -89,7 +89,7 @@ Convex functions live in `tally-web/convex/` and deploy separately from the Verc
 When modifying Convex schema or mutations:
 1. Update `tally-web/convex/schema.ts` with new fields
 2. Update `tally-web/convex/*.ts` mutations to accept/return new fields
-3. Authorize every exported `mutation`/`query` with a helper from `tally-web/convex/access.ts` (`requireOwner`, `requireChallengeOwner`, `requireEntryOwner`, `requireUserOwner`). Never authorize by comparing a document's `userId` with an `args` value, which the caller controls. Use `internalMutation`/`internalQuery` for server-only functions.
+3. Authorize every exported `mutation`/`query` with a helper from `tally-web/convex/access.ts` (`requireOwner`, `requireChallengeOwner`, `requireEntryOwner`, `requireUserOwner`). Scoped API-key functions (`tally-web/convex/apiKeys.ts`) instead authenticate the hashed key digest against the `apiKeys` table and take the owner from the stored key record. Never authorize by comparing a document's `userId` with an `args` value, which the caller controls. Use `internalMutation`/`internalQuery` for server-only functions.
 4. Update `tally-web/src/app/api/v1/_lib/convex-server.ts` TypeScript types
 5. Validate every new request field in `tally-web/src/app/api/v1/_lib/validate.ts`, in both the create and update validators (for example `validateCreateChallenge` and `validateUpdateChallenge`), so bad input returns 400 rather than a Convex 500. For user data, carry the field through `exportUserData`/`importUserData` in `tally-web/src/app/api/v1/_lib/store.ts`.
 6. Update API routes to pass new fields through

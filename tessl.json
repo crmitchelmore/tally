@@ -11,7 +11,7 @@
           "tally-web/convex/auth.config.ts",
           "tally-web/convex/access.ts"
         ],
-        "content": { "regexAny": ["\\b(mutation|query)\\(\\{"] }
+        "content": { "regexAny": ["\\b(mutation|query)\\s*\\(\\s*\\{"] }
       }
     }
   }

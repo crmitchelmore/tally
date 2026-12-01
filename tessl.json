@@ -2,7 +2,7 @@
   "verify": {
     "groups": {
       "calendar-dates": {
-        "path": "verifiers/*.json",
+        "path": "verifiers/calendar-day-*.json",
         "level": "error",
         "include": [
           "tally-web/src/**/*.ts",
@@ -23,6 +23,18 @@
             "CalendarDay\\."
           ]
         }
+      },
+      "convex": {
+        "path": "verifiers/convex-*.json",
+        "level": "error",
+        "include": ["tally-web/convex/*.ts"],
+        "exclude": [
+          "tally-web/convex/_generated/**",
+          "tally-web/convex/schema.ts",
+          "tally-web/convex/auth.config.ts",
+          "tally-web/convex/access.ts"
+        ],
+        "content": { "regexAny": ["\\b(mutation|query)\\s*\\(\\s*\\{"] }
       }
     }
   }

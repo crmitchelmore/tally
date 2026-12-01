@@ -1,0 +1,22 @@
+{
+  "name": "Calendar days use the user's local time zone",
+  "instruction": "Entry dates, challenge start and end dates, date-keyed maps, date-input state and \"today\" comparisons are calendar days (YYYY-MM-DD) in the user's local time zone. Build them with local date parts and parse them as local midnight, never as UTC instants.",
+  "relevant_when": "Web TypeScript or iOS Swift code that formats, parses or compares YYYY-MM-DD calendar days for entries, challenges, heatmaps, charts, date inputs or \"today\".",
+  "context": "Tally stores entry `date` and challenge `startDate`/`endDate` as calendar days in the user's local zone. Deriving them from UTC shifts them by a day near midnight for users outside UTC. On the web, `toISODate` in `tally-web/src/components/stats/burn-up-chart.tsx` formats with zero-padded `getFullYear()`, `getMonth() + 1` and `getDate()`, and `new Date(dateStr + \"T00:00:00\")` parses as local midnight. On iOS, `CalendarDay.formatter(timeZone:)` in `TallyFeatureChallenges` sets the formatter's `timeZone` to the current zone, and days are compared with `Calendar.current.startOfDay`. UTC is correct for full timestamps such as `createdAt`, for export or backup filenames, and for code that receives an explicit IANA time zone (see `docs/api-keys.md`).",
+  "scope": "file",
+  "scope_reason": "Each file builds, parses or compares its own calendar days, so the idiom can be judged one file at a time.",
+  "checklist": [
+    {
+      "name": "no-utc-derived-calendar-day",
+      "rule": "No value used as an entry or challenge date, a date-keyed map key, date-input state or a \"today\" comparison is derived from `toISOString().split(\"T\")[0]` or `toISOString().slice(0, 10)`. Download or backup filenames, full ISO timestamps and values computed for an explicit IANA time zone are exempt."
+    },
+    {
+      "name": "no-utc-parsed-calendar-day",
+      "rule": "A YYYY-MM-DD string is not parsed with `new Date(str)` (which yields UTC midnight) and then compared with, or bucketed against, local dates such as `new Date()`, `setHours(0, 0, 0, 0)` or local getters. Parsing as `new Date(str + \"T00:00:00\")` or from local parts passes."
+    },
+    {
+      "name": "swift-full-date-formatter-sets-timezone",
+      "rule": "Every Swift `ISO8601DateFormatter` whose `formatOptions` include `.withFullDate` without time components has its `timeZone` assigned before use to the zone that governs the calendar-day operation: the user's local zone (`.current`, `.autoupdatingCurrent`, a `Calendar`'s `timeZone`) or an explicit IANA zone supplied by the caller. A fixed UTC zone such as `TimeZone(secondsFromGMT: 0)` or `TimeZone(identifier: \"UTC\")` fails when the result is compared with `Calendar.current` or other local days. A formatter used only for full timestamps with `.withInternetDateTime` is exempt."
+    }
+  ]
+}

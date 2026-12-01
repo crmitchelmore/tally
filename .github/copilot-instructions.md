@@ -91,6 +91,16 @@ When modifying API endpoints:
 2. Compare expected model structure vs actual response
 3. Check for missing fields, wrong nesting, or case mismatches
 
+## Calendar Dates
+
+Entry `date`, challenge `startDate`/`endDate` and "today" comparisons are calendar days (`YYYY-MM-DD`) in the user's local time zone, not UTC instants. Treating them as UTC shifts them by a day near midnight for users outside UTC.
+
+- **Web:** don't derive them with `toISOString().split("T")[0]` or `.slice(0, 10)`, and don't parse them with `new Date("YYYY-MM-DD")` (that is UTC midnight). Format with local getters (zero-padded `getFullYear()`, `getMonth() + 1`, `getDate()`), as `toISODate` in `tally-web/src/components/stats/burn-up-chart.tsx` does, and parse with `new Date(dateStr + "T00:00:00")`.
+- **iOS:** a date-only `ISO8601DateFormatter` (`.withFullDate`) must set `timeZone` to the current zone (see `CalendarDay.formatter(timeZone:)` in `TallyFeatureChallenges`); compare days with `Calendar.current.startOfDay`.
+- **UTC is fine** for full timestamps (`createdAt`), export/backup filenames, and server validation that falls back to UTC only when no IANA `timeZone` is supplied (`docs/api-keys.md`).
+
+The Tessl verifier `verifiers/calendar-day-local-time.json` (configured in `tessl.json`) checks changed web and iOS files for these mistakes: `tessl change verify`.
+
 ## Convex Deployment
 
 Convex functions live in `tally-web/convex/` and deploy separately from the Vercel web app. The **Deploy Production** workflow (`.github/workflows/deploy-production.yml`) runs on every push to `main`: it builds the web app, deploys Convex with `bunx convex deploy` behind the target guard `scripts/verify-convex-target.cjs`, checks the deployed backend with `scripts/verify-backend-capability.cjs`, and only then deploys Vercel. Convex schema and mutation changes ship when they merge to `main`.

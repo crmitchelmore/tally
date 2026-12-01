@@ -3,6 +3,10 @@
 Read [.github/copilot-instructions.md](.github/copilot-instructions.md) for the
 project rules. This file adds guidance shared across agent tools.
 
+## Alpha completion
+
+Keep each task open until its changes have shipped to Alpha. For iOS, verify that the TestFlight build comes from a revision containing the change, that Apple has finished processing it, and that the configured Alpha testers have access. Record the shipped revision, version, build number and release run in the completion report. If distribution is blocked, report the blocker and keep the task open.
+
 ## Batched Alphas
 
 Several reviewed PRs may share one Alpha. Start a batch branch at current main, merge the selected member heads and list each PR and full SHA in the batch PR. Run the required checks on the combined revision. Refresh or exclude a member if its head changes before landing. Carry forward issue-closing references and reconcile each included PR after the combined merge lands.

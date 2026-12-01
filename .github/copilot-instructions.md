@@ -100,9 +100,11 @@ Convex functions live in `tally-web/convex/` and deploy separately from the Verc
 When modifying Convex schema or mutations:
 1. Update `tally-web/convex/schema.ts` with new fields
 2. Update `tally-web/convex/*.ts` mutations to accept/return new fields
-3. Update `tally-web/src/app/api/v1/_lib/convex-server.ts` TypeScript types
-4. Update API routes to pass new fields through
-5. Merge to `main`; Deploy Production deploys Convex before Vercel
+3. Authorize every exported `mutation`/`query` with a helper from `tally-web/convex/access.ts` (`requireOwner`, `requireChallengeOwner`, `requireEntryOwner`, `requireUserOwner`). Scoped API-key functions (`tally-web/convex/apiKeys.ts`) instead authenticate the hashed key digest against the `apiKeys` table and take the owner from the stored key record. Never authorize by comparing a document's `userId` with an `args` value, which the caller controls. Use `internalMutation`/`internalQuery` for server-only functions.
+4. Update `tally-web/src/app/api/v1/_lib/convex-server.ts` TypeScript types
+5. Validate every new request field in `tally-web/src/app/api/v1/_lib/validate.ts`, in both the create and update validators (for example `validateCreateChallenge` and `validateUpdateChallenge`), so bad input returns 400 rather than a Convex 500. For user data, carry the field through `exportUserData`/`importUserData` in `tally-web/src/app/api/v1/_lib/store.ts`.
+6. Update API routes to pass new fields through
+7. Merge to `main`; Deploy Production deploys Convex before Vercel
 
 Convex deploys before the web release, so keep backend changes additive: the currently deployed web app must keep working against the new schema.
 
@@ -181,6 +183,8 @@ HONEYCOMB_API_KEY
 - Clerk uses separate dev/prod environments; map dev keys to preview/development and prod keys to production.
 - Next.js inlines `NEXT_PUBLIC_*` variables at build time. In CI/build environments, set base keys (for example `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`) and do not rely only on suffixed variants like `_DEV`/`_PROD`.
 - Use `clerkMiddleware()` in `tally-web/src/middleware.ts` with App Router patterns (not `authMiddleware`).
+- Any route not in `isPublicRoute` (`tally-web/src/middleware.ts`) redirects signed-out visitors to `/sign-in` (`/api/*` returns 401). A page meant for signed-out visitors, or an existing page newly linked from the landing page, store listings or emails (as with `/ios`, `/android`, `/privacy`, `/support`, `/delete-account`), must be added to `isPublicRoute` in the same change and checked signed out.
+- Never make `/app(.*)` or user-data `/api/v1/*` routes public. Scoped API-key access stays limited to the method/path pairs already in middleware.
 
 ## Next.js/Vercel Pitfalls
 

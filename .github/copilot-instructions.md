@@ -58,11 +58,22 @@ To force a release for non-standard commit types, use `fix:` or `feat:` prefix a
 
 ## App Store Connect API
 
-When working with the ASC API (`/v1/builds`):
+When working with the ASC API:
 - `filter[version]` filters by **CFBundleVersion** (build number like `26021158`), NOT marketing version
 - `filter[preReleaseVersion.version]` filters by **CFBundleShortVersionString** (marketing version like `1.2.0`)
 - Build number in API responses may appear as `attributes.version` or `attributes.buildNumber` — check both
 - ASC JWT signing requires ES256 with `dsaEncoding: 'ieee-p1363'`
+- `filter[identifier]` on `/v1/bundleIds` can return prefix matches (`app.tally.ios` also returns `app.tally.ios.widget`): never take `data[0]`; request enough results and select `item.attributes.identifier === identifier` exactly, as `.github/workflows/ios-testflight.yml` does, and apply the same exact-match rule to any filtered lookup that picks a signing asset
+- Provisioning profile names are limited to 50 characters: keep generated names short (the workflow uses `Tally App|Widget App Store CI <timestamp>`) and don't embed full bundle identifiers
+
+## iOS App Extensions (Tuist)
+
+When adding or changing an app extension target (`product: .appExtension`, for example `ios/Packages/TallyWidgetExtension`), the release build needs all of these in the same pull request:
+- **Embed it:** add `.project(target: "<Extension>", path: "../Packages/<Extension>")` to the App target's `dependencies` in `ios/App/Project.swift`. A shared framework dependency alone does not ship the extension.
+- **App Group:** use the registered `group.app.tally-tracker.shared`. It is a literal in three places (`ios/App/Project.swift` `appGroupIdentifier`, `ios/Packages/TallyWidgetExtension/Project.swift` entitlements, `TallyWidgetShared/WidgetDataStore.swift`); change all three together.
+- **Signing:** each bundle ID needs its own App Store profile. Give the extension Release settings that read a dedicated Tuist environment value (as `Environment.widgetProvisioningProfileSpecifier` does), and extend `ios-testflight.yml` to create the profile, pass `TUIST_<NAME>_PROVISIONING_PROFILE_SPECIFIER` and map the bundle in the export options `provisioningProfiles`.
+- **Version:** add the extension's generated Info.plist to the "Update version and build number" step in `ios-testflight.yml` so it matches the app.
+- **CI does not prove signing:** CI simulator builds pass `CODE_SIGNING_ALLOWED=NO` (`.github/workflows/ci.yml`), so passing CI does not prove release signing works.
 
 ## Cross-Platform API Contracts
 

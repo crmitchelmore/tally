@@ -19,7 +19,8 @@
             "toISOString\\(\\)",
             "\\.slice\\(0,\\s*10\\)",
             "new Date\\(",
-            "ISO8601DateFormatter"
+            "ISO8601DateFormatter",
+            "CalendarDay\\."
           ]
         }
       }

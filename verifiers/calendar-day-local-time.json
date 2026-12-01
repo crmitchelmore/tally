@@ -16,7 +16,7 @@
     },
     {
       "name": "swift-full-date-formatter-sets-timezone",
-      "rule": "Every Swift `ISO8601DateFormatter` whose `formatOptions` include `.withFullDate` without time components has its `timeZone` assigned (for example to `.current`, `.autoupdatingCurrent` or an explicit IANA zone) before use. A formatter used only for full timestamps with `.withInternetDateTime` is exempt."
+      "rule": "Every Swift `ISO8601DateFormatter` whose `formatOptions` include `.withFullDate` without time components has its `timeZone` assigned before use to the zone that governs the calendar-day operation: the user's local zone (`.current`, `.autoupdatingCurrent`, a `Calendar`'s `timeZone`) or an explicit IANA zone supplied by the caller. A fixed UTC zone such as `TimeZone(secondsFromGMT: 0)` or `TimeZone(identifier: \"UTC\")` fails when the result is compared with `Calendar.current` or other local days. A formatter used only for full timestamps with `.withInternetDateTime` is exempt."
     }
   ]
 }

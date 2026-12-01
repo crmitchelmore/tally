@@ -72,7 +72,6 @@ extension XCUIElement {
         tap()
         typeKey("a", modifierFlags: .command)
         typeText(text)
-        XCTAssertEqual(value as? String, text, file: file, line: line)
     }
 }
 

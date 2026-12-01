@@ -51,6 +51,7 @@ struct EntryDialogPage {
     
     func enterCount(_ count: String, file: StaticString = #filePath, line: UInt = #line) {
         countInput.replaceText(with: count, file: file, line: line)
+        XCTAssertEqual(countInput.value as? String, count, file: file, line: line)
     }
 
     func incrementCount() {

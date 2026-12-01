@@ -41,11 +41,7 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           install_args: tuist@4.32.0
-      - name: Generate app
-        run: |
-          mise exec tuist@4.32.0 -- tuist install
-          mise exec tuist@4.32.0 -- tuist generate --no-open
-      - name: Test layout and offline logging
+      - name: Start the layout simulator
         env:
           SIMULATOR_NAME: ${{ matrix.device }}
           SIMULATOR_RUNTIME: ${{ matrix.runtime }}
@@ -55,9 +51,18 @@ jobs:
           DEVICE_TYPE=$(xcrun simctl list devicetypes --json | jq -er --arg name "$SIMULATOR_NAME" \
             'first(.devicetypes[] | select(.name == $name) | .identifier)')
           UDID=$(xcrun simctl create "$SIMULATOR_NAME QA" "$DEVICE_TYPE" "$SIMULATOR_RUNTIME")
-          xcrun simctl bootstatus "$UDID" -b
+          echo "LAYOUT_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+      - name: Generate app
+        run: |
+          mise exec tuist@4.32.0 -- tuist install
+          mise exec tuist@4.32.0 -- tuist generate --no-open
+      - name: Test layout and offline logging
+        run: |
+          set -o pipefail
+          xcrun simctl bootstatus "$LAYOUT_UDID" -b
           xcodebuild test -workspace Tally.xcworkspace -scheme App \
-            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -destination "platform=iOS Simulator,id=$LAYOUT_UDID" -parallel-testing-enabled NO \
             -only-testing:AppUITests/DesignRefreshTests \
             -only-testing:AppUITests/StoreScreenshotTests \
             -only-testing:AppUITests/PrivacyChoiceTests \
@@ -68,9 +73,21 @@ jobs:
           if [ -d layout.xcresult ]; then
             xcrun xcresulttool export attachments --path layout.xcresult --output-path layout-attachments
           fi
+      - name: Preserve the XCTest summary on failure
+        if: failure()
+        run: |
+          if [ -d layout.xcresult ]; then
+            mkdir -p layout-attachments
+            xcrun xcresulttool get test-results summary --path layout.xcresult > layout-attachments/test-summary.json
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-layout-${{ strategy.job-index }}
           path: ios/layout-attachments
           retention-days: 14
+      - name: Remove the layout simulator
+        if: always() && env.LAYOUT_UDID != ''
+        run: |
+          xcrun simctl shutdown "$LAYOUT_UDID" || true
+          xcrun simctl delete "$LAYOUT_UDID"

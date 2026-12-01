@@ -11,13 +11,9 @@ final class DesignRefreshTests: TallyUITestCase {
 
         let log = dashboard.quickAddButton(forChallenge: "Read a little every day")
         waitAndTap(log)
-        let count = app.textFields["countInput"].firstMatch
-        XCTAssertTrue(count.waitForExistence(timeout: 5))
-        // A centre tap can put the insertion point before the default digit.
-        count.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        count.typeText(XCUIKeyboardKey.delete.rawValue + "25")
-        XCTAssertEqual(count.value as? String, "25")
-        waitAndTap(app.buttons["addEntryNavButton"])
+        let entry = EntryDialogPage(app: app)
+        entry.enterCount("25")
+        entry.save()
 
         let progress = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "25 of 500")).firstMatch
         XCTAssertTrue(progress.waitForExistence(timeout: 10), "The dashboard should display the saved entry.")
@@ -58,7 +54,7 @@ extension DesignRefreshTests {
 
         waitAndTap(app.buttons["detail-add-entry"])
         let count = app.textFields["countInput"].firstMatch
-        clearAndType(count, text: "25")
+        app.replaceText(in: count, with: "25")
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(count.waitForExistence(timeout: 5))
         XCTAssertEqual(count.value as? String, "25")
@@ -84,7 +80,7 @@ extension DesignRefreshTests {
         }
         waitAndTap(edit)
         let editCount = app.textFields["countInput"].firstMatch
-        clearAndType(editCount, text: "42")
+        app.replaceText(in: editCount, with: "42")
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertEqual(editCount.value as? String, "42")
         waitAndTap(app.navigationBars["Edit Entry"].buttons["Cancel"])

@@ -11,8 +11,8 @@ on:
         required: false
         type: string
       build_number:
-        description: "Build number (defaults to the latest processed build for the version)"
-        required: false
+        description: "Exact approved CFBundleVersion (never latest)"
+        required: true
         type: string
       release_notes:
         description: "What's New (ignored for the first public release)"
@@ -83,7 +83,22 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: echo "VERSION=${INPUT_VERSION:-$(tr -d '[:space:]' < ios/VERSION)}" >> "$GITHUB_OUTPUT"
+      - name: Check Apple's review slot and exact candidate
+        id: review
+        uses: crmitchelmore/app-ci/actions/app-store-review-gate@9cafc90f6d38ba28a4e19cd9f9c713dd3d1a343f # exact candidate gate
+        with:
+          app-id: ${{ secrets.IOS_APP_ID }}
+          platform: IOS
+          version: ${{ steps.version.outputs.VERSION }}
+          build: ${{ inputs.build_number }}
+          require: preflight
+          recover-draft: 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
       - name: Submit to App Review
+        if: steps.review.outputs.stage == 'editable'
         id: submit
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -99,3 +114,16 @@ jobs:
         run: |
           set -o pipefail
           node scripts/app-store-release.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify the exact submitted version and attached build
+        if: ${{ !inputs.dry_run }}
+        uses: crmitchelmore/app-ci/actions/app-store-review-gate@9cafc90f6d38ba28a4e19cd9f9c713dd3d1a343f # exact candidate gate
+        with:
+          app-id: ${{ secrets.IOS_APP_ID }}
+          platform: IOS
+          version: ${{ steps.version.outputs.VERSION }}
+          build: ${{ inputs.build_number }}
+          require: submitted
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}

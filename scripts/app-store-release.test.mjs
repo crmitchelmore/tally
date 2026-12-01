@@ -39,6 +39,7 @@ function fakeApi({ versions = [{ id: 'v1', attributes: { versionString: '1.9.0',
         return { data: exact ? builds.filter(b => b.attributes.version === exact) : builds };
       }
       if (pathname.endsWith('/appStoreVersions')) return { data: versions };
+      if (pathname === '/v1/appStoreVersions/v1/build') return { data: { id: 'b2' } };
       if (pathname === '/v1/reviewSubmissions') {
         return { data: searchParams.get('filter[state]').includes('IN_REVIEW') ? active : (openSubmission ? [openSubmission] : []) };
       }
@@ -85,15 +86,22 @@ test('an exact build number is honoured and a missing one fails', async () => {
   await assert.rejects(run(fakeApi(), { buildNumber: '999' }), /No processed build 999/);
 });
 
-test('a version already in review is left alone', async () => {
+test('a different version in review blocks without claiming the selected build', async () => {
   const api = fakeApi({ versions: [{ id: 'v1', attributes: { versionString: '1.11.0', appVersionState: 'WAITING_FOR_REVIEW' } }] });
-  assert.equal((await run(api)).status, 'already-in-review');
+  await assert.rejects(run(api), /1.11.0 is WAITING_FOR_REVIEW/);
+  assert.deepEqual(api.mutations(), []);
+});
+
+test('only the exact build attached to the version is already in review', async () => {
+  const api = fakeApi({ versions: [{ id: 'v1', attributes: { versionString: '1.12.0', appVersionState: 'IN_REVIEW' } }] });
+  assert.equal((await run(api, { buildNumber: '200' })).status, 'already-in-review');
+  await assert.rejects(run(api, { buildNumber: '100' }), /selected build is not attached/);
   assert.deepEqual(api.mutations(), []);
 });
 
 test('an active review submission blocks renaming the draft', async () => {
   const api = fakeApi({ active: [{ id: 'busy' }] });
-  assert.equal((await run(api)).status, 'already-in-review');
+  await assert.rejects(run(api), /a review submission is already waiting/);
   assert.deepEqual(api.mutations(), []);
 });
 
@@ -213,7 +221,7 @@ test('a failed review submission lookup only stops when no version is in flight'
     api.get = target => target.startsWith('/v1/reviewSubmissions') ? Promise.reject(new Error('App Store Connect GET /v1/reviewSubmissions 500')) : get(target);
     return api;
   };
-  const inReview = failing(fakeApi({ versions: [{ id: 'v1', attributes: { versionString: '1.11.0', appVersionState: 'WAITING_FOR_REVIEW' } }] }));
+  const inReview = failing(fakeApi({ versions: [{ id: 'v1', attributes: { versionString: '1.12.0', appVersionState: 'WAITING_FOR_REVIEW' } }] }));
   assert.equal((await run(inReview)).status, 'already-in-review');
   const draft = failing(fakeApi());
   await assert.rejects(run(draft), /500/);

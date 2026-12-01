@@ -243,8 +243,11 @@ export async function releaseToAppStore(api, {
   if (!inFlight && lookupError) throw lookupError;
   if (inFlight || active.length) {
     const what = inFlight ? `${inFlight.attributes.versionString} is ${versionState(inFlight)}` : 'a review submission is already waiting or in review';
-    log(`Not submitting: ${what}. Release or withdraw it in App Store Connect first.`);
-    return { status: 'already-in-review', buildId: build.id };
+    if (inFlight?.attributes.versionString !== version) throw new Error(`Not submitting ${version} (${number}): ${what}`);
+    const attached = (await api.get(`/v1/appStoreVersions/${inFlight.id}/build`)).data;
+    if (attached?.id !== build.id) throw new Error(`${what}, but the selected build is not attached`);
+    log(`Not submitting: ${what}, with the requested build attached.`);
+    return { status: 'already-in-review', buildId: attached.id, versionState: versionState(inFlight) };
   }
   await openSubmission(api, { appId, appStoreVersionId: plan.appStoreVersion?.id });
   if (dryRun) {

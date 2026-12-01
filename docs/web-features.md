@@ -29,7 +29,7 @@
 - API routes call Convex using `ConvexHttpClient` (`src/app/api/v1/_lib/convex-server.ts`).
 - Client components use `ConvexReactClient` via `ConvexClientProvider` (`src/lib/convex.tsx`).
 - `NEXT_PUBLIC_CONVEX_URL` must be set for both API routes and client provider.
-- After modifying `convex/schema.ts` or `convex/*.ts`, run `npx convex deploy` (Convex deploys separately from Vercel).
+- Changes to `convex/schema.ts` or `convex/*.ts` deploy when they merge to `main`: the Deploy Production workflow deploys Convex before Vercel. Do not run `npx convex deploy` by hand.
 
 ### Key Directories
 ```

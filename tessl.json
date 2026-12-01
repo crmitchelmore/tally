@@ -1,0 +1,18 @@
+{
+  "verify": {
+    "groups": {
+      "convex": {
+        "path": "verifiers/convex-*.json",
+        "level": "error",
+        "include": ["tally-web/convex/*.ts"],
+        "exclude": [
+          "tally-web/convex/_generated/**",
+          "tally-web/convex/schema.ts",
+          "tally-web/convex/auth.config.ts",
+          "tally-web/convex/access.ts"
+        ],
+        "content": { "regexAny": ["\\b(mutation|query)\\(\\{"] }
+      }
+    }
+  }
+}

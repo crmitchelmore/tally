@@ -1,0 +1,18 @@
+{
+  "name": "Convex functions authorize against the verified identity",
+  "instruction": "Every exported Convex `mutation({...})` or `query({...})` that reads or writes user-owned data must authorize the caller before it does so, using the verified identity rather than an ID the caller supplies. Acceptable checks: a call to a helper imported from `./access` (`requireOwner`, `requireChallengeOwner`, `requireEntryOwner`, `requireUserOwner`); a call to `ctx.auth.getUserIdentity()`; a same-file helper built on either of these; or, for the scoped API-key functions, a same-file helper that looks up the hashed key digest in the `apiKeys` table and derives the owner from the stored key record.",
+  "relevant_when": "A TypeScript file in tally-web/convex that exports functions built with `mutation({...})` or `query({...})` from `./_generated/server`.",
+  "context": "Tally's Convex functions are reachable by any client that knows the deployment URL, so an `args.userId` or similar value is caller-controlled. Earlier fixes compared `document.userId` with `args.userId`, which let a caller act on another user's data by passing that user's ID. `tally-web/convex/access.ts` resolves ownership against `ctx.auth.getUserIdentity()`. Server-only functions use `internalMutation`/`internalQuery`, which clients cannot call.",
+  "scope": "file",
+  "scope_reason": "Each Convex module exports its own functions and imports or defines its own authorization helpers, so a file can be judged on its own.",
+  "checklist": [
+    {
+      "name": "handler-authorizes-before-user-data",
+      "rule": "For each exported `mutation({...})` or `query({...})` whose handler reads or writes user-owned data (users, challenges, entries, follows, reports, blocks, apiKeys, receipts), the handler calls, before that read or write, an imported `./access` helper (`requireOwner`, `requireChallengeOwner`, `requireEntryOwner`, `requireUserOwner`), `ctx.auth.getUserIdentity()`, or a same-file helper that itself calls one of these or authenticates a hashed API-key digest against the `apiKeys` table. It fails when the handler calls none of these. Exempt: handlers that return constant or non-user data (for example `challenges.listPublic` returning an empty array), and functions built with `internalMutation` or `internalQuery`."
+    },
+    {
+      "name": "no-args-only-ownership-check",
+      "rule": "No exported `mutation({...})` or `query({...})` handler relies on comparing a document field (such as `doc.userId`) with an `args.*` value as its only ownership check. Such a comparison is allowed only alongside one of the identity-based checks above, for example a legacy `entry.userId !== args.userId` after `requireEntryOwner`. Comparing a document field with an owner derived from `ctx.auth.getUserIdentity()` or a stored API key record is an identity-based check, not a violation."
+    }
+  ]
+}

@@ -63,21 +63,17 @@ class TallyUITestCase: XCTestCase {
     }
 }
 
-extension XCUIElement {
-    func replaceText(with text: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard waitForExistence(timeout: 5) else {
+extension XCUIApplication {
+    func replaceText(in field: XCUIElement, with text: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard field.waitForExistence(timeout: 5) else {
             XCTFail("Text field did not appear", file: file, line: line)
             return
         }
-        tap()
-        let displayedLength = (value as? String)?.count ?? 0
-        // A centre tap may put the caret before a digit. Move past the entire
-        // displayed number, including grouping separators, before clearing it.
-        for _ in 0..<displayedLength {
-            typeKey(.rightArrow, modifierFlags: [])
-        }
-        let backspaces = String(repeating: XCUIKeyboardKey.delete.rawValue, count: displayedLength)
-        typeText(backspaces + text)
+        field.tap()
+        // A triple tap selects the whole paragraph, including grouped digits.
+        // Send typing to the focused responder so the field keeps that selection.
+        field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        typeText(text)
     }
 }
 

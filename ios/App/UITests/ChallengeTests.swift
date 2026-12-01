@@ -65,7 +65,7 @@ final class ChallengeTests: TallyUITestCase {
         XCTAssertTrue(challengeDetail.actionsMenu.waitForExistence(timeout: 5))
         challengeDetail.tapEdit()
         XCTAssertTrue(challengeDialog.targetTextField.waitForExistence(timeout: 10), "The edit form must open before changing the target.")
-        challengeDialog.targetTextField.replaceText(with: "1500")
+        app.replaceText(in: challengeDialog.targetTextField, with: "1500")
         XCTAssertEqual((challengeDialog.targetTextField.value as? String)?.replacingOccurrences(of: ",", with: ""), "1500")
         challengeDialog.tapSaveAndWaitForDismiss()
 

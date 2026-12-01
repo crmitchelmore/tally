@@ -30,13 +30,6 @@ struct EntryDialogPage {
             : app.textViews["noteInput"].firstMatch
     }
     
-    var saveButton: XCUIElement {
-        let navigationButton = app.buttons["addEntryNavButton"].firstMatch
-        if navigationButton.exists { return navigationButton }
-        let byId = app.buttons["saveEntryButton"].firstMatch
-        return byId.exists ? byId : app.buttons["Save"].firstMatch
-    }
-    
     var cancelButton: XCUIElement {
         app.buttons["Cancel"].firstMatch
     }
@@ -50,7 +43,7 @@ struct EntryDialogPage {
     // MARK: - Actions
     
     func enterCount(_ count: String, file: StaticString = #filePath, line: UInt = #line) {
-        countInput.replaceText(with: count, file: file, line: line)
+        app.replaceText(in: countInput, with: count, file: file, line: line)
         XCTAssertEqual(countInput.value as? String, count, file: file, line: line)
     }
 
@@ -95,8 +88,25 @@ struct EntryDialogPage {
         save()
     }
     
-    func save() {
-        saveButton.tap()
+    func save(file: StaticString = #filePath, line: UInt = #line) {
+        let inline = app.buttons["saveEntryButton"].firstMatch
+        let toolbar = app.buttons["addEntryNavButton"].firstMatch
+        if inline.isHittable {
+            inline.tap()
+        } else if toolbar.isHittable {
+            toolbar.tap()
+        } else {
+            app.scrollViews["addEntrySheet"].swipeUp()
+            guard inline.isHittable else {
+                XCTFail("Neither entry save button is hittable", file: file, line: line)
+                return
+            }
+            inline.tap()
+        }
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                                   object: countInput)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 10), .completed,
+                       "Saving should dismiss the entry sheet", file: file, line: line)
     }
     
     func tapCancel() {

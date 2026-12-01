@@ -51,7 +51,10 @@ ios/
     ├── TallyFeatureAuth/        # Clerk auth + token refresh
     ├── TallyFeatureAPIClient/   # REST API client (Bearer)
     ├── TallyFeatureChallenges/  # Offline-first challenges + entries
-    └── TallyFeatureTipJar/      # StoreKit tip jar
+    ├── TallyFeatureTipJar/      # StoreKit tip jar
+    ├── TallyLiveActivity/       # Live Activity attributes, manager + views
+    ├── TallyWidgetExtension/    # Home screen widget app extension
+    └── TallyWidgetShared/       # App Group data shared by app + widget
 ```
 
 ## Design System
@@ -164,6 +167,8 @@ TallyMarkView(count: 25, animated: true, size: 120)
 3. Add tests in `Tests/`
 4. Run `tuist generate` if project structure changed
 5. Build and verify
+
+When adding or changing an app extension target, follow "iOS App Extensions (Tuist)" in [`.github/copilot-instructions.md`](../.github/copilot-instructions.md#ios-app-extensions-tuist): embedding, App Group, signing and versioning all need updating together.
 
 ### Running Tests
 

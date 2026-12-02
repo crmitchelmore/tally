@@ -3,11 +3,17 @@
 Read [.github/copilot-instructions.md](.github/copilot-instructions.md) for the
 project rules. This file adds guidance shared across agent tools.
 
+## Audience and production
+
+Tally is primarily a personal tracker. The web app also has public challenge discovery and authenticated account data. Use synthetic entries to smoke-test the affected client and check public and private visibility when changing sharing. Access, user data, destructive changes and substantial migrations require explicit approval.
+
+Every push to `main` starts [Deploy Production](.github/workflows/deploy-production.yml), including documentation-only merges. Confirm that the Convex and Vercel production effects are authorised before landing. Keep a known working revision and check that the previous client remains compatible with the deployed backend. The internal Alpha instruction below does not authorise web production or an App Store release.
+
 ## Alpha completion
 
 When the required checks pass, start the build and distribute it to internal Alpha testers without waiting for the owner to initiate either step. Verify the affected flows on each applicable platform and report any remaining device checks for the owner’s Alpha review. Stable release requires separate authorization.
 
-Keep each task open until its changes have shipped to Alpha. For iOS, verify that the TestFlight build comes from a revision containing the change, that Apple has finished processing it, and that the configured Alpha testers have access. Record the shipped revision, version, build number and release run in the completion report. If distribution is blocked, report the blocker and keep the task open.
+For a releasable application change, keep the task open until its changes have shipped to Alpha. Documentation-only changes do not need a new TestFlight build. For iOS, verify that the TestFlight build comes from a revision containing the change, that Apple has finished processing it, and that the configured Alpha testers have access. Record the shipped revision, version, build number and release run in the completion report. If distribution is blocked, report the blocker and keep the task open.
 
 ## Batched Alphas
 

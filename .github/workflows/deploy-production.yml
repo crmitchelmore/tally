@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Plan or request production promotion
+        description: Plan, rehearse approval without publishing, or promote
         type: choice
-        options: [plan, promote]
+        options: [plan, rehearse, promote]
         default: plan
         required: true
       candidate_sha:
@@ -24,6 +24,8 @@ permissions:
   actions: read
 
 env:
+  # Replace the empty list in reviewed source once the release owner has vetted human IDs.
+  RELEASE_REVIEWER_IDS: '[]'
   CANDIDATE_SHA: ${{ inputs.candidate_sha }}
   CI_RUN_ID: ${{ inputs.ci_run_id }}
 
@@ -40,6 +42,53 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-web-promotion.mjs plan
+      - name: Read existing web and Playwright evidence
+        id: evidence
+        uses: crmitchelmore/app-ci/actions/web-alpha-evidence@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
+        with:
+          candidate: ${{ inputs.candidate_sha }}
+          checks: '[{"workflow":"ci.yml","jobs":["web"]},{"workflow":"e2e.yml","jobs":["Web E2E (Playwright)"]}]'
+          device-checks: '["Sign in and record a tally on physical iOS Safari and Android Chrome"]'
+      - name: Report Alpha evidence and require completed checks for release requests
+        env:
+          RECEIPT: ${{ steps.evidence.outputs.receipt }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          printf '\n```json\n%s\n```\n' "$RECEIPT" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$MODE" != plan ]]; then
+            jq -e --arg sha "$CANDIDATE_SHA" --arg run "$CI_RUN_ID" '
+              .schema == "web-alpha/v1" and .status == "ci-verified" and .commit == $sha and
+              any(.ci[]; .workflow == "ci.yml" and (.runId | tostring) == $run)' <<< "$RECEIPT"
+          fi
+      - name: Verify the production environment policy
+        if: inputs.mode != 'plan'
+        uses: crmitchelmore/app-ci/actions/check-production-environment@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
+        with:
+          candidate: ${{ inputs.candidate_sha }}
+          reviewer-ids: ${{ env.RELEASE_REVIEWER_IDS }}
+
+  rehearse-approval:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'rehearse' && github.run_attempt == 1
+    environment: web-production
+    concurrency:
+      group: tally-web-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the production environment policy
+        uses: crmitchelmore/app-ci/actions/check-production-environment@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
+        with:
+          candidate: ${{ inputs.candidate_sha }}
+          reviewer-ids: ${{ env.RELEASE_REVIEWER_IDS }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify reviewed revision and production approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-web-promotion.mjs promote
 
   deploy-production:
     needs: plan
@@ -53,6 +102,11 @@ jobs:
       run:
         working-directory: tally-web
     steps:
+      - name: Verify the production environment policy
+        uses: crmitchelmore/app-ci/actions/check-production-environment@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
+        with:
+          candidate: ${{ inputs.candidate_sha }}
+          reviewer-ids: ${{ env.RELEASE_REVIEWER_IDS }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}

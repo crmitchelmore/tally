@@ -33,10 +33,12 @@ export function verify(mode, env, read) {
     if (env.GITHUB_RUN_ATTEMPT !== "1" || !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID)) {
       throw new Error("Request a new promotion with a fresh approval");
     }
+    const reviewerIds = JSON.parse(env.RELEASE_REVIEWER_IDS);
     const reviews = read(`actions/runs/${env.GITHUB_RUN_ID}/approvals`);
     const matches = reviews.filter(review => review.environments?.some(e => e.name === production));
     if (matches.length !== 1 || matches[0].state !== "approved" ||
         matches[0].user?.type !== "User" || !matches[0].user.login ||
+        !Array.isArray(reviewerIds) || !reviewerIds.includes(matches[0].user.id) ||
         matches[0].user.login.toLowerCase() === env.GITHUB_ACTOR.toLowerCase()) {
       throw new Error("Expected a distinct release reviewer's approval for this run and environment");
     }

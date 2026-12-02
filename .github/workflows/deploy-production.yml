@@ -31,6 +31,8 @@ env:
 
 jobs:
   plan:
+    outputs:
+      receipt: ${{ steps.evidence.outputs.receipt }}
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -44,11 +46,7 @@ jobs:
         run: node scripts/verify-web-promotion.mjs plan
       - name: Read existing web and Playwright evidence
         id: evidence
-        uses: crmitchelmore/app-ci/actions/web-alpha-evidence@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
-        with:
-          candidate: ${{ inputs.candidate_sha }}
-          checks: '[{"workflow":"ci.yml","jobs":["web"]},{"workflow":"e2e.yml","jobs":["Web E2E (Playwright)"]}]'
-          device-checks: '["Sign in and record a tally on physical iOS Safari and Android Chrome"]'
+        uses: ./.github/actions/web-promotion-evidence
       - name: Report Alpha evidence and require completed checks for release requests
         env:
           RECEIPT: ${{ steps.evidence.outputs.receipt }}
@@ -85,10 +83,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify reviewed revision and production approval
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/verify-web-promotion.mjs promote
+      - name: Verify the approval and its original CI and Playwright evidence
+        uses: ./.github/actions/web-promotion-evidence
+        with:
+          verify-approval: 'true'
+          planned-receipt: ${{ needs.plan.outputs.receipt }}
 
   deploy-production:
     needs: plan
@@ -111,10 +110,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify reviewed revision and production approval
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node ../scripts/verify-web-promotion.mjs promote
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Verify the approval and its original CI and Playwright evidence
+        uses: ./.github/actions/web-promotion-evidence
+        with:
+          verify-approval: 'true'
+          planned-receipt: ${{ needs.plan.outputs.receipt }}
       - name: Check the production deployment configuration
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.WEB_PROD_CONVEX_DEPLOY_KEY }}
@@ -129,8 +131,6 @@ jobs:
           [[ "$VERCEL_CLI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           mkdir -p .vercel
           jq -n --arg org "$VERCEL_ORG_ID" --arg project "$VERCEL_PROJECT_ID" '{orgId: $org, projectId: $project}' > .vercel/project.json
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
       # Additive backend goes first. Convex supplies its resolved target URL to
       # the command; refuse to push if it differs from the matching web target.
       - name: Deploy matching Convex backend
@@ -142,6 +142,11 @@ jobs:
         env:
           NEXT_PUBLIC_CONVEX_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_URL }}
         run: node ../scripts/verify-backend-capability.cjs
+      - name: Recheck approval evidence after the backend capability check
+        uses: ./.github/actions/web-promotion-evidence
+        with:
+          verify-approval: 'true'
+          planned-receipt: ${{ needs.plan.outputs.receipt }}
       - name: Deploy (Vercel)
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

@@ -64,6 +64,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Verify the web production gate
+        run: bun test ../scripts/verify-web-promotion.test.mjs
       - name: Verify shared app icons
         run: node ../scripts/verify-icons.cjs
       - name: Unit and capability tests

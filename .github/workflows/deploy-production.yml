@@ -1,52 +1,87 @@
 name: Deploy Production
+run-name: Web production ${{ inputs.mode }} for ${{ inputs.candidate_sha }}
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+    inputs:
+      mode:
+        description: Plan or request production promotion
+        type: choice
+        options: [plan, promote]
+        default: plan
+        required: true
+      candidate_sha:
+        description: Full commit SHA of the current main revision
+        type: string
+        required: true
+      ci_run_id:
+        description: Successful main push CI run for that SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+  CI_RUN_ID: ${{ inputs.ci_run_id }}
 
 jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify candidate and report existing CI evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-web-promotion.mjs plan
+
   deploy-production:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'promote' && github.run_attempt == 1
+    environment: web-production
+    concurrency:
+      group: tally-web-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: tally-web
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: oven-sh/setup-bun@v2
-      - name: Ensure Vercel project link
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify reviewed revision and production approval
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: node ../scripts/verify-web-promotion.mjs promote
+      - name: Check the production deployment configuration
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.WEB_PROD_CONVEX_DEPLOY_KEY }}
+          VERCEL_TOKEN: ${{ secrets.WEB_PROD_VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_CLI_VERSION: ${{ vars.WEB_PROD_VERCEL_CLI_VERSION }}
         run: |
-          if [ ! -f ".vercel/project.json" ]; then
-            mkdir -p .vercel
-            printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
-          fi
+          set -eu
+          : "${CONVEX_DEPLOY_KEY:?missing production Convex key}" "${VERCEL_TOKEN:?missing production Vercel token}"
+          : "${VERCEL_ORG_ID:?missing Vercel org}" "${VERCEL_PROJECT_ID:?missing Vercel project}"
+          [[ "$VERCEL_CLI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p .vercel
+          jq -n --arg org "$VERCEL_ORG_ID" --arg project "$VERCEL_PROJECT_ID" '{orgId: $org, projectId: $project}' > .vercel/project.json
+      - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      - name: Deployment target guard tests
-        run: node ../scripts/verify-convex-target.test.cjs
-      - name: Unit and capability tests
-        run: bun run test
-      - name: Typecheck
-        run: bunx tsc --noEmit --incremental false
-      - name: bun run build
-        env:
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
-          NEXT_PUBLIC_CONVEX_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_URL }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          HONEYCOMB_API_KEY: ${{ secrets.HONEYCOMB_API_KEY }}
-          NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
-          NEXT_PUBLIC_POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
-          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
-        run: bun run build
       # Additive backend goes first. Convex supplies its resolved target URL to
       # the command; refuse to push if it differs from the matching web target.
       - name: Deploy matching Convex backend
         env:
-          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.WEB_PROD_CONVEX_DEPLOY_KEY }}
           NEXT_PUBLIC_CONVEX_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_URL }}
         run: bunx convex deploy --yes --cmd 'node ../scripts/verify-convex-target.cjs' --cmd-url-env-var-name TALLY_RESOLVED_CONVEX_URL
       - name: Verify deployed backend capability before web release
@@ -56,27 +91,35 @@ jobs:
       - name: Deploy (Vercel)
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.WEB_PROD_VERCEL_TOKEN }}
+          VERCEL_CLI_VERSION: ${{ vars.WEB_PROD_VERCEL_CLI_VERSION }}
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          NEXT_PUBLIC_CONVEX_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_URL }}
+          HONEYCOMB_API_KEY: ${{ secrets.HONEYCOMB_API_KEY }}
+          NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
+          NEXT_PUBLIC_POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
         run: |
           SENTRY_BUILD_ARGS=()
           if [ -n "$SENTRY_AUTH_TOKEN" ]; then
             SENTRY_BUILD_ARGS=(--build-env "SENTRY_AUTH_TOKEN=$SENTRY_AUTH_TOKEN")
           fi
-          npx vercel deploy --prod --yes --token=$VERCEL_TOKEN \
-            --env NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}" \
-            --env CLERK_SECRET_KEY="${{ secrets.CLERK_SECRET_KEY }}" \
-            --env NEXT_PUBLIC_CONVEX_URL="${{ secrets.NEXT_PUBLIC_CONVEX_URL }}" \
-            --env HONEYCOMB_API_KEY="${{ secrets.HONEYCOMB_API_KEY }}" \
-            --env NEXT_PUBLIC_POSTHOG_KEY="${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}" \
-            --env NEXT_PUBLIC_POSTHOG_HOST="${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}" \
-            --env NEXT_PUBLIC_SENTRY_DSN="${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}" \
-            --build-env NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}" \
-            --build-env CLERK_SECRET_KEY="${{ secrets.CLERK_SECRET_KEY }}" \
-            --build-env NEXT_PUBLIC_CONVEX_URL="${{ secrets.NEXT_PUBLIC_CONVEX_URL }}" \
-            --build-env HONEYCOMB_API_KEY="${{ secrets.HONEYCOMB_API_KEY }}" \
-            --build-env NEXT_PUBLIC_POSTHOG_KEY="${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}" \
-            --build-env NEXT_PUBLIC_POSTHOG_HOST="${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}" \
-            --build-env NEXT_PUBLIC_SENTRY_DSN="${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}" \
+          npx --yes "vercel@$VERCEL_CLI_VERSION" deploy --prod --yes \
+            --env NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" \
+            --env CLERK_SECRET_KEY="$CLERK_SECRET_KEY" \
+            --env NEXT_PUBLIC_CONVEX_URL="$NEXT_PUBLIC_CONVEX_URL" \
+            --env HONEYCOMB_API_KEY="$HONEYCOMB_API_KEY" \
+            --env NEXT_PUBLIC_POSTHOG_KEY="$NEXT_PUBLIC_POSTHOG_KEY" \
+            --env NEXT_PUBLIC_POSTHOG_HOST="$NEXT_PUBLIC_POSTHOG_HOST" \
+            --env NEXT_PUBLIC_SENTRY_DSN="$NEXT_PUBLIC_SENTRY_DSN" \
+            --build-env NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" \
+            --build-env CLERK_SECRET_KEY="$CLERK_SECRET_KEY" \
+            --build-env NEXT_PUBLIC_CONVEX_URL="$NEXT_PUBLIC_CONVEX_URL" \
+            --build-env HONEYCOMB_API_KEY="$HONEYCOMB_API_KEY" \
+            --build-env NEXT_PUBLIC_POSTHOG_KEY="$NEXT_PUBLIC_POSTHOG_KEY" \
+            --build-env NEXT_PUBLIC_POSTHOG_HOST="$NEXT_PUBLIC_POSTHOG_HOST" \
+            --build-env NEXT_PUBLIC_SENTRY_DSN="$NEXT_PUBLIC_SENTRY_DSN" \
             "${SENTRY_BUILD_ARGS[@]}"
       - name: Smoke tests
         env:
@@ -113,7 +156,8 @@ jobs:
             echo "❌ API returns $HTTP_CODE (server error)"
             exit 1
           else
-            echo "⚠️ API returns $HTTP_CODE (unexpected but not server error)"
+            echo "Unexpected signed-out API response: $HTTP_CODE"
+            exit 1
           fi
           echo "::endgroup::"
           

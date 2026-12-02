@@ -5,7 +5,7 @@ project rules. This file adds guidance shared across agent tools.
 
 ## Audience and production
 
-Tally is primarily a personal tracker. The web app also has public challenge discovery and authenticated account data. Use synthetic entries to smoke-test the affected client and check public and private visibility when changing sharing. Access, user data, destructive changes and substantial migrations require explicit approval.
+The owner uses Tally for personal tracking. The production web app also serves a broader audience through public challenge discovery and handles authenticated account data. Use synthetic entries to smoke-test the affected client and check public and private visibility when changing sharing. Access, user data, destructive changes and substantial migrations require explicit approval.
 
 Every push to `main` starts [Deploy Production](.github/workflows/deploy-production.yml), including documentation-only merges. Confirm that the Convex and Vercel production effects are authorised before landing. Keep a known working revision and check that the previous client remains compatible with the deployed backend. The internal Alpha instruction below does not authorise web production or an App Store release.
 

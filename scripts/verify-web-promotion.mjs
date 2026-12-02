@@ -3,8 +3,9 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
+import { environments, accountIds } from "./web-release-scope.mjs";
+
 const repository = "crmitchelmore/tally";
-const production = "web-production";
 
 // This verifier only reads GitHub. Plan and promote use the same candidate check.
 export function verify(mode, env, read) {
@@ -45,14 +46,18 @@ export function verify(mode, env, read) {
         !isDeepStrictEqual(planned, current)) {
       throw new Error("CI or Playwright evidence changed. Start a new plan and approval.");
     }
-    const reviewerIds = JSON.parse(env.RELEASE_REVIEWER_IDS);
+    const production = environments.get(env.RELEASE_TIER);
+    if (!production) throw Error("Unclassified production change");
+    const independent = env.RELEASE_TIER === "higher-risk";
+    const reviewerIds = accountIds(independent ? env.RELEASE_REVIEWER_IDS : env.RELEASE_OWNER_IDS);
     const reviews = read(`actions/runs/${env.GITHUB_RUN_ID}/approvals`);
     const matches = reviews.filter(review => review.environments?.some(e => e.name === production));
     if (matches.length !== 1 || matches[0].state !== "approved" ||
         matches[0].user?.type !== "User" || !matches[0].user.login ||
-        !Array.isArray(reviewerIds) || !reviewerIds.includes(matches[0].user.id) ||
-        matches[0].user.login.toLowerCase() === env.GITHUB_ACTOR.toLowerCase()) {
-      throw new Error("Expected a distinct release reviewer's approval for this run and environment");
+        !reviewerIds.includes(matches[0].user.id) ||
+        (independent && (String(matches[0].user.id) === env.GITHUB_ACTOR_ID ||
+          matches[0].user.login.toLowerCase() === env.GITHUB_ACTOR.toLowerCase()))) {
+      throw new Error("Expected the required human approval for this run, risk tier and environment");
     }
     const e2e = read(`actions/runs/${playwright.runId}`);
     if (e2e.head_sha !== sha || e2e.run_attempt !== playwright.attempt) {

@@ -28,4 +28,6 @@ runs:
         GH_TOKEN: ${{ github.token }}
         PLANNED_RECEIPT: ${{ inputs.planned-receipt }}
         CURRENT_RECEIPT: ${{ steps.evidence.outputs.receipt }}
-      run: node "$GITHUB_WORKSPACE/scripts/verify-web-promotion.mjs" promote
+      run: |
+        node "$GITHUB_WORKSPACE/scripts/web-release-scope.mjs" approved
+        node "$GITHUB_WORKSPACE/scripts/verify-web-promotion.mjs" promote

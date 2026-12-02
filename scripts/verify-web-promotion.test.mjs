@@ -18,6 +18,7 @@ const receipt = {
 const request = { GITHUB_REPOSITORY: repo, GITHUB_EVENT_NAME: "workflow_dispatch",
   GITHUB_REF: "refs/heads/main", GITHUB_SHA: sha, CANDIDATE_SHA: sha,
   PLANNED_RECEIPT: JSON.stringify(receipt), CURRENT_RECEIPT: JSON.stringify(receipt),
+  RELEASE_TIER: "higher-risk", RELEASE_OWNER_IDS: "[41]", GITHUB_ACTOR_ID: "41",
   CI_RUN_ID: "123", GITHUB_RUN_ID: "456", GITHUB_RUN_ATTEMPT: "1", GITHUB_ACTOR: "dispatcher", RELEASE_REVIEWER_IDS: "[42]" };
 const run = { path: ".github/workflows/ci.yml", event: "push", head_repository: { full_name: repo },
   head_branch: "main", head_sha: sha, run_attempt: 1, status: "completed", conclusion: "success" };
@@ -108,6 +109,7 @@ test("the same pinned action reads both jobs for the plan and for each approval 
   expect(check.if).toBe("inputs.verify-approval == 'true'");
   expect(check.env.PLANNED_RECEIPT).toBe("${{ inputs.planned-receipt }}");
   expect(check.env.CURRENT_RECEIPT).toBe("${{ steps.evidence.outputs.receipt }}");
+  expect(check.run.split("\n")[0]).toContain("scripts/web-release-scope.mjs");
   expect(check.run).toContain('scripts/verify-web-promotion.mjs" promote');
   expect(JSON.stringify(helper)).not.toContain("secrets.");
 });
@@ -132,13 +134,15 @@ test("only a dispatch can plan and only explicit promotion enters the production
   expect(promotion.jobs.plan.outputs.receipt).toBe("${{ steps.evidence.outputs.receipt }}");
   expect(promotion.jobs.plan.steps[3].env.RECEIPT).toBe(promotion.jobs.plan.outputs.receipt);
   expect(promotion.jobs.plan.steps[3].run).toContain('.status == "ci-verified"');
-  expect(promotion.jobs.plan.steps[4].uses).toMatch(policyAction);
+  expect(promotion.jobs.plan.steps[4].run).toBe("node scripts/web-release-scope.mjs preflight");
+  expect(promotion.jobs.plan.steps[5].uses).toMatch(policyAction);
+  expect(promotion.jobs.plan.steps[5].if).toContain("inputs.risk == 'higher-risk'");
   expect(promotion.jobs.plan.steps[4].if).toBe("inputs.mode != 'plan'");
   expect(JSON.stringify(promotion.jobs.plan)).not.toContain("secrets.");
   const deploy = promotion.jobs["deploy-production"];
   expect(deploy.needs).toBe("plan");
-  expect(deploy.environment).toBe("web-production");
-  expect(deploy.if).toBe("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'promote' && github.run_attempt == 1");
+  expect(deploy.environment).toBe("${{ needs.plan.outputs.environment }}");
+  expect(deploy.if).toContain("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'promote' && github.run_attempt == 1");
   expect(deploy.steps[0].uses).toMatch(policyAction);
   expect(deploy.steps[1].with.ref).toBe("${{ github.sha }}");
   const config = deploy.steps.findIndex(step => step.name === "Check the production deployment configuration");
@@ -161,7 +165,7 @@ test("CI and Alpha have no tracked web deployment commands or write credentials"
 test("rehearsal uses the protected environment without publisher secrets or deploy steps", () => {
   const job = promotion.jobs["rehearse-approval"];
   expect(job.if).toContain("inputs.mode == 'rehearse'");
-  expect(job.environment).toBe("web-production");
+  expect(job.environment).toBe("${{ needs.plan.outputs.environment }}");
   expect(job.needs).toBe("plan");
   expect(job.steps).toHaveLength(3);
   expect(job.steps[0].uses).toMatch(policyAction);
@@ -180,4 +184,36 @@ test("automatic Alpha evidence consumes completed main push runs without checkin
   expect(job.steps[0].uses).toMatch(evidenceAction);
   expect(job.steps[0].with.candidate).toBe("${{ github.event.workflow_run.head_sha }}");
   expect(JSON.stringify(flow)).not.toContain("secrets.");
+});
+
+test("one approved owner can request and approve routine; high risk needs another human", () => {
+  const user = { type: "User", login: "dispatcher", id: 41 };
+  const routine = { ...approval, user, environments: [{ name: "web-production-routine" }] };
+  expect(check("promote", { env: { RELEASE_TIER: "routine" }, approvals: [routine] })).toContain(sha);
+  expect(() => check("promote", { env: { RELEASE_TIER: "routine" }, approvals: [approval] })).toThrow();
+  expect(() => check("promote", { env: { RELEASE_TIER: "unclassified" } })).toThrow();
+  expect(() => check("promote", { env: { RELEASE_REVIEWER_IDS: "[41]" }, approvals: [{ ...approval, user }] })).toThrow();
+  expect(() => check("promote", { env: { RELEASE_TIER: "routine" }, approvals: [{ ...routine, user: { ...user, type: "Bot" } }] })).toThrow();
+});
+
+test("release class, issuer and publisher remain closed by default", () => {
+  expect(promotion.on.workflow_dispatch.inputs.risk.default).toBe("unclassified");
+  expect(promotion.env.RELEASE_OWNER_IDS).toBe("[]");
+  expect(promotion.jobs.plan.outputs.environment).toBe("${{ steps.scope.outputs.environment }}");
+  expect(promotion.jobs.plan.outputs.base).toBe("${{ steps.scope.outputs.base }}");
+  for (const job of [promotion.jobs["rehearse-approval"], promotion.jobs["deploy-production"]]) {
+    expect(job.env.PLANNED_BASE).toBe("${{ needs.plan.outputs.base }}");
+    expect(job.if).toContain("needs.plan.outputs.environment == 'web-production-routine'");
+    expect(job.steps[0].if).toBe("inputs.risk == 'higher-risk'");
+    expect(job.steps[1].with["fetch-depth"]).toBe(0);
+  }
+  const steps = promotion.jobs["deploy-production"].steps;
+  const routine = steps.find(s => s.name === "Publish routine web assets (Vercel)");
+  expect(routine.if).toBe("inputs.risk == 'routine'");
+  expect(JSON.stringify(routine).match(/secrets\.[A-Z_]+/g)).toEqual(["secrets.WEB_PROD_VERCEL_TOKEN"]);
+  expect(routine.run).not.toContain("--build-env");
+  for (const step of steps.filter(s => s.name === "Check the production deployment configuration" ||
+      s.name === "Deploy matching Convex backend" || s.name === "Deploy (Vercel)")) {
+    expect(step.if).toBe("inputs.risk == 'higher-risk'");
+  }
 });

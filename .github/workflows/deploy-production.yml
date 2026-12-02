@@ -10,6 +10,16 @@ on:
         options: [plan, rehearse, promote]
         default: plan
         required: true
+      risk:
+        description: Classify the whole production change before requesting approval
+        type: choice
+        options: [unclassified, routine, higher-risk]
+        default: unclassified
+        required: true
+      effect:
+        description: Describe the reviewed effect, including access, data and migration impact
+        type: string
+        required: false
       candidate_sha:
         description: Full commit SHA of the current main revision
         type: string
@@ -25,7 +35,10 @@ permissions:
 
 env:
   # Replace the empty list in reviewed source once the release owner has vetted human IDs.
+  RELEASE_OWNER_IDS: '[]'
   RELEASE_REVIEWER_IDS: '[]'
+  RELEASE_TIER: ${{ inputs.risk }}
+  RELEASE_EFFECT: ${{ inputs.effect }}
   CANDIDATE_SHA: ${{ inputs.candidate_sha }}
   CI_RUN_ID: ${{ inputs.ci_run_id }}
 
@@ -33,6 +46,8 @@ jobs:
   plan:
     outputs:
       receipt: ${{ steps.evidence.outputs.receipt }}
+      base: ${{ steps.scope.outputs.base }}
+      environment: ${{ steps.scope.outputs.environment }}
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -40,6 +55,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify candidate and report existing CI evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,8 +74,14 @@ jobs:
               .schema == "web-alpha/v1" and .status == "ci-verified" and .commit == $sha and
               any(.ci[]; .workflow == "ci.yml" and (.runId | tostring) == $run)' <<< "$RECEIPT"
           fi
-      - name: Verify the production environment policy
+      - name: Verify the release owner, production baseline and change scope
+        id: scope
         if: inputs.mode != 'plan'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/web-release-scope.mjs preflight
+      - name: Verify the independent review environment
+        if: inputs.mode != 'plan' && inputs.risk == 'higher-risk'
         uses: crmitchelmore/app-ci/actions/check-production-environment@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
         with:
           candidate: ${{ inputs.candidate_sha }}
@@ -67,14 +89,17 @@ jobs:
 
   rehearse-approval:
     needs: plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'rehearse' && github.run_attempt == 1
-    environment: web-production
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'rehearse' && github.run_attempt == 1 && (needs.plan.outputs.environment == 'web-production' || needs.plan.outputs.environment == 'web-production-routine')
+    environment: ${{ needs.plan.outputs.environment }}
+    env:
+      PLANNED_BASE: ${{ needs.plan.outputs.base }}
     concurrency:
       group: tally-web-production
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
-      - name: Verify the production environment policy
+      - name: Verify the independent review environment
+        if: inputs.risk == 'higher-risk'
         uses: crmitchelmore/app-ci/actions/check-production-environment@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
         with:
           candidate: ${{ inputs.candidate_sha }}
@@ -83,6 +108,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify the approval and its original CI and Playwright evidence
         uses: ./.github/actions/web-promotion-evidence
         with:
@@ -91,8 +117,10 @@ jobs:
 
   deploy-production:
     needs: plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'promote' && github.run_attempt == 1
-    environment: web-production
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'promote' && github.run_attempt == 1 && (needs.plan.outputs.environment == 'web-production' || needs.plan.outputs.environment == 'web-production-routine')
+    environment: ${{ needs.plan.outputs.environment }}
+    env:
+      PLANNED_BASE: ${{ needs.plan.outputs.base }}
     concurrency:
       group: tally-web-production
       cancel-in-progress: false
@@ -101,7 +129,8 @@ jobs:
       run:
         working-directory: tally-web
     steps:
-      - name: Verify the production environment policy
+      - name: Verify the independent review environment
+        if: inputs.risk == 'higher-risk'
         uses: crmitchelmore/app-ci/actions/check-production-environment@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
         with:
           candidate: ${{ inputs.candidate_sha }}
@@ -110,14 +139,18 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
+        if: inputs.risk == 'higher-risk'
+      - run: bun install --frozen-lockfile --ignore-scripts
+        if: inputs.risk == 'higher-risk'
       - name: Verify the approval and its original CI and Playwright evidence
         uses: ./.github/actions/web-promotion-evidence
         with:
           verify-approval: 'true'
           planned-receipt: ${{ needs.plan.outputs.receipt }}
       - name: Check the production deployment configuration
+        if: inputs.risk == 'higher-risk'
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.WEB_PROD_CONVEX_DEPLOY_KEY }}
           VERCEL_TOKEN: ${{ secrets.WEB_PROD_VERCEL_TOKEN }}
@@ -134,20 +167,37 @@ jobs:
       # Additive backend goes first. Convex supplies its resolved target URL to
       # the command; refuse to push if it differs from the matching web target.
       - name: Deploy matching Convex backend
+        if: inputs.risk == 'higher-risk'
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.WEB_PROD_CONVEX_DEPLOY_KEY }}
           NEXT_PUBLIC_CONVEX_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_URL }}
         run: bunx convex deploy --yes --cmd 'node ../scripts/verify-convex-target.cjs' --cmd-url-env-var-name TALLY_RESOLVED_CONVEX_URL
       - name: Verify deployed backend capability before web release
+        if: inputs.risk == 'higher-risk'
         env:
           NEXT_PUBLIC_CONVEX_URL: ${{ secrets.NEXT_PUBLIC_CONVEX_URL }}
         run: node ../scripts/verify-backend-capability.cjs
-      - name: Recheck approval evidence after the backend capability check
+      - name: Recheck the approval and evidence before Vercel publication
         uses: ./.github/actions/web-promotion-evidence
         with:
           verify-approval: 'true'
           planned-receipt: ${{ needs.plan.outputs.receipt }}
+      - name: Publish routine web assets (Vercel)
+        if: inputs.risk == 'routine'
+        env:
+          VERCEL_TOKEN: ${{ secrets.WEB_PROD_VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_CLI_VERSION: ${{ vars.WEB_PROD_VERCEL_CLI_VERSION }}
+        run: |
+          set -eu
+          : "${VERCEL_TOKEN:?missing project publisher}" "${VERCEL_ORG_ID:?missing team}" "${VERCEL_PROJECT_ID:?missing project}"
+          [[ "$VERCEL_CLI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p .vercel
+          jq -n --arg org "$VERCEL_ORG_ID" --arg project "$VERCEL_PROJECT_ID" '{orgId: $org, projectId: $project}' > .vercel/project.json
+          npx --yes "vercel@$VERCEL_CLI_VERSION" deploy --prod --yes
       - name: Deploy (Vercel)
+        if: inputs.risk == 'higher-risk'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           VERCEL_TOKEN: ${{ secrets.WEB_PROD_VERCEL_TOKEN }}
@@ -182,7 +232,7 @@ jobs:
             "${SENTRY_BUILD_ARGS[@]}"
       - name: Smoke tests
         env:
-          VERCEL_PROD_URL: ${{ secrets.VERCEL_PROD_URL }}
+          VERCEL_PROD_URL: ${{ vars.VERCEL_PROD_URL || secrets.VERCEL_PROD_URL }}
         run: |
           echo "::group::Homepage loads"
           curl -fsSL --max-time 30 "$VERCEL_PROD_URL" >/dev/null

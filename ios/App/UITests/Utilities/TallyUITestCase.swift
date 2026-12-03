@@ -51,9 +51,37 @@ class TallyUITestCase: XCTestCase {
     func enter25AfterClearingInitialCount(in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(field.waitForExistence(timeout: 5), file: file, line: line)
         XCTAssertEqual(field.value as? String, "1", "Expected the initial count", file: file, line: line)
-        field.tap()
-        app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
-        app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        // Tap to the right of the centered digit so keypad Delete has a digit to its left.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        func captureInput(_ title: String) {
+            XCTContext.runActivity(named: title) { activity in
+                let hierarchy = XCTAttachment(string: app.debugDescription)
+                hierarchy.name = "Add Entry accessibility hierarchy"
+                hierarchy.lifetime = .keepAlways
+                activity.add(hierarchy)
+                let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                screenshot.name = "Add Entry keypad"
+                screenshot.lifetime = .keepAlways
+                activity.add(screenshot)
+            }
+        }
+
+        func sendKey(_ label: String, fallback: String) {
+            let key = app.keyboards.descendants(matching: .any).matching(
+                NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", label, label)
+            ).firstMatch
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                key.exists && key.isHittable
+            }, object: nil)
+            if XCTWaiter.wait(for: [ready], timeout: 3) == .completed {
+                key.tap()
+            } else {
+                // Docked and floating keyboards do not always expose the same accessible keys.
+                captureInput("Keypad key \(label) was unavailable before field typing")
+                field.typeText(fallback)
+            }
+        }
+        sendKey("Delete", fallback: XCUIKeyboardKey.delete.rawValue)
 
         let cleared = NSPredicate { _, _ in
             guard field.exists else { return false }
@@ -62,12 +90,20 @@ class TallyUITestCase: XCTestCase {
         }
         let expectation = XCTNSPredicateExpectation(predicate: cleared, object: nil)
         guard XCTWaiter.wait(for: [expectation], timeout: 5) == .completed else {
+            captureInput("Count was not cleared")
             XCTFail("Deleting the initial 1 did not clear the count field", file: file, line: line)
             return
         }
 
-        app.typeText("25")
-        XCTAssertEqual(field.value as? String, "25", file: file, line: line)
+        for (digit, expected) in [("2", "2"), ("5", "25")] {
+            sendKey(digit, fallback: digit)
+            let actual = field.value as? String
+            guard actual == expected else {
+                captureInput("Count did not become \(expected) after entering \(digit)")
+                XCTAssertEqual(actual, expected, file: file, line: line)
+                return
+            }
+        }
     }
 
     // MARK: - Accessibility Helpers

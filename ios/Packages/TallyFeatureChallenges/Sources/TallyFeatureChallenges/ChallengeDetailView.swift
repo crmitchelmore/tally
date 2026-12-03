@@ -338,8 +338,10 @@ public struct ChallengeDetailView: View {
                 Text("+1")
                     .font(.body.weight(.semibold).monospacedDigit())
                     .frame(minWidth: 64, minHeight: 44)
+                    .foregroundStyle(Color.tallyOnSelectionInk)
             }
             .buttonStyle(.borderedProminent)
+            .tint(Color.tallySelectionInk)
             .accessibilityLabel("Add one to \(challenge.name)")
             .accessibilityIdentifier("detail-increment")
         }
@@ -350,6 +352,7 @@ public struct ChallengeDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.bordered)
+        .tint(Color.tallySelectionInk)
         .accessibilityIdentifier("detail-add-entry")
     }
 
@@ -647,8 +650,9 @@ public struct ChallengeDetailView: View {
     }
     
     private func sortButton(title: String, field: SortField) -> some View {
-        Button {
-            if sortField == field {
+        let isSelected = sortField == field
+        return Button {
+            if isSelected {
                 sortDirection = sortDirection == .desc ? .asc : .desc
             } else {
                 sortField = field
@@ -658,18 +662,20 @@ public struct ChallengeDetailView: View {
             HStack(spacing: 4) {
                 Text(title)
                     .font(.tallyLabelSmall)
-                if sortField == field {
+                if isSelected {
                     Image(systemName: sortDirection == .desc ? "arrow.down" : "arrow.up")
                         .font(.system(size: 10, weight: .semibold))
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(sortField == field ? Color.tallyAccent.opacity(0.12) : Color.clear)
-            .cornerRadius(6)
+            .foregroundStyle(isSelected ? Color.tallySelectionInk : Color.tallyInkSecondary)
+            .background(isSelected ? Color.tallyAccentSubtle : Color.clear, in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(TallyPressStyle())
-        .foregroundColor(sortField == field ? Color.tallyAccent : Color.tallyInkSecondary)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isSelected ? (sortDirection == .desc ? "Descending" : "Ascending") : "")
     }
     
 

@@ -12,7 +12,7 @@ final class DesignRefreshTests: TallyUITestCase {
         let log = dashboard.quickAddButton(forChallenge: "Read a little every day")
         waitAndTap(log)
         let entry = EntryDialogPage(app: app)
-        entry.enterCount("25")
+        enter25AfterClearingInitialCount(in: entry.countInput)
         entry.save()
 
         let progress = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "25 of 500")).firstMatch
@@ -53,8 +53,9 @@ extension DesignRefreshTests {
         captureLayout("challenge-detail-landscape")
 
         waitAndTap(app.buttons["detail-add-entry"])
-        let count = app.textFields["countInput"].firstMatch
-        app.replaceText(in: count, with: "25")
+        let entry = EntryDialogPage(app: app)
+        enter25AfterClearingInitialCount(in: entry.countInput)
+        let count = entry.countInput
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(count.waitForExistence(timeout: 5))
         XCTAssertEqual(count.value as? String, "25")
@@ -80,7 +81,7 @@ extension DesignRefreshTests {
         }
         waitAndTap(edit)
         let editCount = app.textFields["countInput"].firstMatch
-        app.replaceText(in: editCount, with: "42")
+        entry.setCountWithIncrementButtons(42)
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertEqual(editCount.value as? String, "42")
         waitAndTap(app.navigationBars["Edit Entry"].buttons["Cancel"])
@@ -101,6 +102,100 @@ extension DesignRefreshTests {
         XCTAssertFalse(app.staticTexts["Support Development"].exists)
         waitAndTap(app.navigationBars["Settings"].buttons["Done"])
         XCTAssertTrue(app.buttons["Profile"].firstMatch.isHittable)
+    }
+
+    func testSelectionStatesInChallengeAndEntryControls() {
+        let name = "Read a little every day"
+        let dashboard = DashboardPage(app: app)
+        waitAndTap(dashboard.createChallengeButton)
+        waitAndTap(app.buttons["reading-idea"])
+
+        let blue = app.buttons["Color #2563EB"]
+        let yellow = app.buttons["Color #CA8A04"]
+        reveal(yellow)
+        XCTAssertTrue(blue.isSelected)
+        XCTAssertFalse(yellow.isSelected)
+        yellow.tap()
+        XCTAssertTrue(yellow.isSelected)
+        XCTAssertFalse(blue.isSelected)
+        captureLayout("selection-color")
+
+        let book = app.buttons["book.fill"]
+        let star = app.buttons["star.fill"]
+        reveal(star)
+        XCTAssertTrue(book.isSelected)
+        star.tap()
+        XCTAssertTrue(star.isSelected)
+        XCTAssertFalse(book.isSelected)
+        captureLayout("selection-icon")
+        tapSheetToolbarButton(app.buttons["save-challenge-button"])
+
+        waitAndTap(dashboard.createChallengeButton)
+        waitAndTap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Movement")).firstMatch)
+        tapSheetToolbarButton(app.buttons["save-challenge-button"])
+
+        let reading = app.buttons["open-challenge-Read a little every day"]
+        let movement = app.buttons["open-challenge-Make time to move"]
+        XCTAssertTrue(reading.waitForExistence(timeout: 8))
+        XCTAssertFalse(reading.isSelected)
+        XCTAssertFalse(movement.isSelected)
+        captureLayout("selection-challenges")
+
+        waitAndTap(dashboard.quickAddButton(forChallenge: name))
+        waitAndTap(app.buttons["More options"])
+        let good = app.buttons["feelingGood"]
+        reveal(good)
+        XCTAssertFalse(good.isSelected)
+        good.tap()
+        XCTAssertTrue(good.isSelected)
+        captureLayout("selection-add-entry-feeling")
+        tapSheetToolbarButton(app.buttons["addEntryNavButton"])
+
+        waitAndTap(reading)
+        XCTAssertTrue(app.staticTexts["challenge-total-count"].waitForExistence(timeout: 8))
+        if reading.isHittable {
+            XCTAssertTrue(reading.isSelected)
+            XCTAssertFalse(movement.isSelected)
+            captureLayout("selection-sidebar-detail")
+        }
+
+        let date = app.buttons["Date"]
+        let count = app.buttons["Count"]
+        reveal(count)
+        XCTAssertTrue(date.isSelected)
+        XCTAssertFalse(count.isSelected)
+        count.tap()
+        XCTAssertTrue(count.isSelected)
+        XCTAssertFalse(date.isSelected)
+        captureLayout("selection-history-sort")
+
+        let edit = app.buttons.matching(identifier: "Edit entry").firstMatch
+        reveal(edit)
+        edit.tap()
+        reveal(good)
+        XCTAssertTrue(good.isSelected)
+        let tough = app.buttons["feelingTough"]
+        tough.tap()
+        XCTAssertTrue(tough.isSelected)
+        XCTAssertFalse(good.isSelected)
+        captureLayout("selection-edit-entry-feeling")
+        tapSheetToolbarButton(app.navigationBars["Edit Entry"].buttons["Cancel"])
+    }
+
+    private func tapSheetToolbarButton(_ button: XCUIElement) {
+        // On Duo, the system can collapse a sheet's navigation bar while its content scrolls.
+        for _ in 0..<7 where !button.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertTrue(button.isHittable, "Could not reveal sheet toolbar button \(button)")
+        button.tap()
+    }
+
+    private func reveal(_ element: XCUIElement) {
+        for _ in 0..<7 where !element.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable, "Could not reveal \(element)")
     }
 
     private func assertLabel(_ element: XCUIElement, contains value: String) {

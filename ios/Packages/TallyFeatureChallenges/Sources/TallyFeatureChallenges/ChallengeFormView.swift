@@ -266,7 +266,9 @@ public struct ChallengeFormView: View {
                     if selectedColor == color {
                         Image(systemName: "checkmark")
                             .font(.caption.bold())
-                            .foregroundColor(.white)
+                            .foregroundStyle(.black)
+                            .frame(width: 22, height: 22)
+                            .background(.white, in: Circle())
                     }
                 }
         }
@@ -274,6 +276,7 @@ public struct ChallengeFormView: View {
         .contentShape(Rectangle())
         .buttonStyle(TallyPressStyle())
         .accessibilityLabel("Color \(color)")
+        .accessibilityAddTraits(selectedColor == color ? .isSelected : [])
     }
     
     // MARK: - Icon Button
@@ -285,14 +288,22 @@ public struct ChallengeFormView: View {
             Image(systemName: icon)
                 .font(.title3)
                 .frame(width: TallyMetrics.minTouchTarget, height: TallyMetrics.minTouchTarget)
-                .foregroundColor(selectedIcon == icon ? Color.tallyAccent : Color.tallyInkSecondary)
+                .foregroundStyle(selectedIcon == icon ? Color.tallySelectionInk : Color.tallyInkSecondary)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(selectedIcon == icon ? Color.tallyAccentSubtle : Color.tallyPaperTint)
+                    selectedIcon == icon ? Color.tallyAccentSubtle : Color.tallyPaperTint,
+                    in: RoundedRectangle(cornerRadius: 8)
                 )
+                .overlay {
+                    if selectedIcon == icon {
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(Color.tallySelectionInk, lineWidth: 2)
+                            .allowsHitTesting(false)
+                    }
+                }
         }
         .buttonStyle(TallyPressStyle())
         .accessibilityLabel(icon)
+        .accessibilityAddTraits(selectedIcon == icon ? .isSelected : [])
     }
     
     // MARK: - Helpers

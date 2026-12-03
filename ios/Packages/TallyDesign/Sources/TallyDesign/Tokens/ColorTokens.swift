@@ -63,6 +63,23 @@ public extension Color {
         dark: Color(red: 0.25, green: 0.15, blue: 0.14)
     )
     
+    /// Text, icons and outlines that identify a selected control.
+    static let tallySelectionInk = Color(uiColor: UIColor { traits in
+        switch (traits.userInterfaceStyle, traits.accessibilityContrast) {
+        case (.dark, .high):
+            return UIColor(red: 1, green: 0.72, blue: 0.67, alpha: 1)
+        case (.dark, _):
+            return UIColor(red: 1, green: 0.57, blue: 0.52, alpha: 1)
+        case (_, .high):
+            return UIColor(red: 0.49, green: 0.08, blue: 0.06, alpha: 1)
+        default:
+            return UIColor(red: 0.64, green: 0.15, blue: 0.12, alpha: 1)
+        }
+    })
+
+    /// Foreground for a solid control filled with tallySelectionInk.
+    static let tallyOnSelectionInk = Color(light: .white, dark: .black)
+
     // MARK: - Semantic Colors
     
     /// Success state

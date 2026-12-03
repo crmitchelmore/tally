@@ -382,8 +382,9 @@ public struct AddEntrySheet: View {
                 
                 HStack(spacing: TallySpacing.sm) {
                     ForEach(feelings, id: \.0) { feelingOption, label, emoji in
+                        let isSelected = feeling == feelingOption
                         Button {
-                            feeling = feeling == feelingOption ? nil : feelingOption
+                            feeling = isSelected ? nil : feelingOption
                         } label: {
                             VStack(spacing: 2) {
                                 Text(emoji)
@@ -391,25 +392,23 @@ public struct AddEntrySheet: View {
                                 Text(label)
                                     .font(.tallyLabelSmall)
                             }
+                            .foregroundStyle(isSelected ? Color.tallyInk : Color.tallyInkSecondary)
                             .frame(maxWidth: .infinity)
                             .tallyPadding(.vertical, TallySpacing.sm)
                             .background(
-                                feeling == feelingOption
-                                    ? Color.tallyAccent.opacity(0.1)
-                                    : Color.tallyPaperTint
+                                isSelected ? Color.tallyAccentSubtle : Color.tallyPaperTint,
+                                in: RoundedRectangle(cornerRadius: 8)
                             )
-                            .cornerRadius(8)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(
-                                        feeling == feelingOption
-                                            ? Color.tallyAccent
-                                            : Color.clear,
-                                        lineWidth: 2
-                                    )
-                            )
+                            .overlay {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .strokeBorder(Color.tallySelectionInk, lineWidth: 2)
+                                        .allowsHitTesting(false)
+                                }
+                            }
                         }
                         .buttonStyle(TallyPressStyle())
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                         .accessibilityIdentifier(feelingIdentifier(feelingOption))
                     }
                 }
@@ -445,10 +444,10 @@ public struct AddEntrySheet: View {
                 Text(showSuccess ? "Added!" : "Add \(displayCount) \(unitLabel)")
             }
             .font(.tallyTitleSmall)
-            .foregroundColor(.white)
+            .foregroundStyle(showSuccess ? Color.black : Color.tallyOnSelectionInk)
             .frame(maxWidth: .infinity)
             .tallyPadding()
-            .background(showSuccess ? Color.tallySuccess : Color.tallyAccent)
+            .background(showSuccess ? Color.tallySuccess : Color.tallySelectionInk)
             .cornerRadius(12)
         }
         .disabled(showSuccess || isFutureDate || displayCount <= 0)

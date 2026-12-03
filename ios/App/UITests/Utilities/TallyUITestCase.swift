@@ -70,9 +70,8 @@ extension XCUIApplication {
             return
         }
         field.tap()
-        // A triple tap selects the whole paragraph, including grouped digits.
-        // Send typing to the focused responder so the field keeps that selection.
-        field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        // Select all on the focused field without relying on tap-based text selection.
+        typeKey("a", modifierFlags: .command)
         typeText(text)
     }
 }

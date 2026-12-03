@@ -55,6 +55,7 @@ extension DesignRefreshTests {
         waitAndTap(app.buttons["detail-add-entry"])
         let count = app.textFields["countInput"].firstMatch
         app.replaceText(in: count, with: "25")
+        XCTAssertEqual(count.value as? String, "25", "The draft should contain the entered count before rotation.")
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(count.waitForExistence(timeout: 5))
         XCTAssertEqual(count.value as? String, "25")

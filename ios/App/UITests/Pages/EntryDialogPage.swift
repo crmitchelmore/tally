@@ -96,17 +96,17 @@ struct EntryDialogPage {
         if dismissKeyboard.isHittable {
             // The iPad sheet moves as the keyboard retracts. Resolve the save target afterwards.
             dismissKeyboard.tap()
-            guard keyboard.waitForNonExistence(timeout: 5) else {
-                XCTFail("The entry keyboard did not dismiss", file: file, line: line)
+            let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == false"),
+                                                       object: dismissKeyboard)
+            guard XCTWaiter.wait(for: [hidden], timeout: 5) == .completed else {
+                XCTFail("The entry keyboard remained tappable", file: file, line: line)
                 return
             }
         }
 
         let inline = app.buttons["saveEntryButton"].firstMatch
         let toolbar = app.buttons["addEntryNavButton"].firstMatch
-        if keyboard.exists && toolbar.isHittable {
-            toolbar.tap()
-        } else if inline.isHittable {
+        if inline.isHittable {
             inline.tap()
         } else if toolbar.isHittable {
             toolbar.tap()

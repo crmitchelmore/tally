@@ -127,11 +127,11 @@ extension DesignRefreshTests {
         XCTAssertTrue(star.isSelected)
         XCTAssertFalse(book.isSelected)
         captureLayout("selection-icon")
-        waitAndTap(app.buttons["save-challenge-button"])
+        tapSheetToolbarButton(app.buttons["save-challenge-button"])
 
         waitAndTap(dashboard.createChallengeButton)
         waitAndTap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Movement")).firstMatch)
-        waitAndTap(app.buttons["save-challenge-button"])
+        tapSheetToolbarButton(app.buttons["save-challenge-button"])
 
         let reading = app.buttons["open-challenge-Read a little every day"]
         let movement = app.buttons["open-challenge-Make time to move"]
@@ -148,7 +148,7 @@ extension DesignRefreshTests {
         good.tap()
         XCTAssertTrue(good.isSelected)
         captureLayout("selection-add-entry-feeling")
-        waitAndTap(app.buttons["addEntryNavButton"])
+        tapSheetToolbarButton(app.buttons["addEntryNavButton"])
 
         waitAndTap(reading)
         XCTAssertTrue(app.staticTexts["challenge-total-count"].waitForExistence(timeout: 8))
@@ -178,7 +178,16 @@ extension DesignRefreshTests {
         XCTAssertTrue(tough.isSelected)
         XCTAssertFalse(good.isSelected)
         captureLayout("selection-edit-entry-feeling")
-        waitAndTap(app.navigationBars["Edit Entry"].buttons["Cancel"])
+        tapSheetToolbarButton(app.navigationBars["Edit Entry"].buttons["Cancel"])
+    }
+
+    private func tapSheetToolbarButton(_ button: XCUIElement) {
+        // On Duo, the system can collapse a sheet's navigation bar while its content scrolls.
+        for _ in 0..<7 where !button.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertTrue(button.isHittable, "Could not reveal sheet toolbar button \(button)")
+        button.tap()
     }
 
     private func reveal(_ element: XCUIElement) {

@@ -12,7 +12,7 @@ final class DesignRefreshTests: TallyUITestCase {
         let log = dashboard.quickAddButton(forChallenge: "Read a little every day")
         waitAndTap(log)
         let entry = EntryDialogPage(app: app)
-        entry.enterCount("25")
+        entry.setCountWithIncrementButtons(25)
         entry.save()
 
         let progress = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "25 of 500")).firstMatch
@@ -53,9 +53,11 @@ extension DesignRefreshTests {
         captureLayout("challenge-detail-landscape")
 
         waitAndTap(app.buttons["detail-add-entry"])
-        let count = app.textFields["countInput"].firstMatch
-        app.replaceText(in: count, with: "25")
-        XCTAssertEqual(count.value as? String, "25", "The draft should contain the entered count before rotation.")
+        let entry = EntryDialogPage(app: app)
+        entry.setCountWithIncrementButtons(25)
+        let count = entry.countInput
+        count.tap()
+        count.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(count.waitForExistence(timeout: 5))
         XCTAssertEqual(count.value as? String, "25")
@@ -81,7 +83,7 @@ extension DesignRefreshTests {
         }
         waitAndTap(edit)
         let editCount = app.textFields["countInput"].firstMatch
-        app.replaceText(in: editCount, with: "42")
+        entry.setCountWithIncrementButtons(42)
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertEqual(editCount.value as? String, "42")
         waitAndTap(app.navigationBars["Edit Entry"].buttons["Cancel"])

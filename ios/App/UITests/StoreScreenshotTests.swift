@@ -9,7 +9,7 @@ final class StoreScreenshotTests: TallyUITestCase {
         waitAndTap(app.buttons["save-challenge-button"])
         waitAndTap(dashboard.quickAddButton(forChallenge: "Read a little every day"))
         let entry = EntryDialogPage(app: app)
-        entry.enterCount("25")
+        entry.setCountWithIncrementButtons(25)
         entry.save()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "25 of 500 pages")).firstMatch.waitForExistence(timeout: 10))
         capture("01-progress")

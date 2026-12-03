@@ -47,6 +47,24 @@ struct EntryDialogPage {
         XCTAssertEqual(countInput.value as? String, count, file: file, line: line)
     }
 
+    func setCountWithIncrementButtons(_ count: Int, file: StaticString = #filePath, line: UInt = #line) {
+        guard countInput.waitForExistence(timeout: 5),
+              let value = countInput.value as? String, let current = Int(value), current <= count else {
+            XCTFail("The simple count cannot be increased to \(count)", file: file, line: line)
+            return
+        }
+
+        var remaining = count - current
+        for increment in [100, 10, 1] {
+            let button = app.buttons["+\(increment)"].firstMatch
+            for _ in 0..<(remaining / increment) {
+                button.tap()
+            }
+            remaining %= increment
+        }
+        XCTAssertEqual(countInput.value as? String, String(count), file: file, line: line)
+    }
+
     func incrementCount() {
         incrementButton.tap()
     }
@@ -106,17 +124,23 @@ struct EntryDialogPage {
 
         let inline = app.buttons["saveEntryButton"].firstMatch
         let toolbar = app.buttons["addEntryNavButton"].firstMatch
-        if inline.isHittable {
-            inline.tap()
-        } else if toolbar.isHittable {
+        if toolbar.isHittable {
             toolbar.tap()
         } else {
-            app.scrollViews["addEntrySheet"].swipeUp()
-            guard inline.isHittable else {
-                XCTFail("Neither entry save button is hittable", file: file, line: line)
-                return
+            let sheet = app.scrollViews["addEntrySheet"]
+            sheet.swipeDown()
+            if toolbar.isHittable {
+                toolbar.tap()
+            } else {
+                if !inline.isHittable {
+                    sheet.swipeUp()
+                }
+                guard inline.isHittable else {
+                    XCTFail("Neither entry save button is hittable", file: file, line: line)
+                    return
+                }
+                inline.tap()
             }
-            inline.tap()
         }
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
                                                    object: countInput)

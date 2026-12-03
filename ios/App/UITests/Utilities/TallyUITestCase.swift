@@ -70,14 +70,10 @@ extension XCUIApplication {
             return
         }
         field.tap()
-        let currentValue = field.value as? String ?? ""
-        let characterCount = currentValue == field.placeholderValue ? 0 : currentValue.count
-        // Move the insertion point past the existing digits without relying on text selection.
-        for _ in 0..<characterCount {
-            typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
-        }
-        let deletions = String(repeating: XCUIKeyboardKey.delete.rawValue, count: characterCount)
-        typeText(deletions + text)
+        // A triple tap selects the whole paragraph, including grouped digits.
+        // Send typing to the focused responder so the field keeps that selection.
+        field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        typeText(text)
     }
 }
 

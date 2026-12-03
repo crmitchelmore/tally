@@ -444,10 +444,10 @@ public struct AddEntrySheet: View {
                 Text(showSuccess ? "Added!" : "Add \(displayCount) \(unitLabel)")
             }
             .font(.tallyTitleSmall)
-            .foregroundColor(.white)
+            .foregroundStyle(showSuccess ? Color.black : Color.tallyOnSelectionInk)
             .frame(maxWidth: .infinity)
             .tallyPadding()
-            .background(showSuccess ? Color.tallySuccess : Color.tallyAccent)
+            .background(showSuccess ? Color.tallySuccess : Color.tallySelectionInk)
             .cornerRadius(12)
         }
         .disabled(showSuccess || isFutureDate || displayCount <= 0)

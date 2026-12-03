@@ -338,8 +338,10 @@ public struct ChallengeDetailView: View {
                 Text("+1")
                     .font(.body.weight(.semibold).monospacedDigit())
                     .frame(minWidth: 64, minHeight: 44)
+                    .foregroundStyle(Color.tallyOnSelectionInk)
             }
             .buttonStyle(.borderedProminent)
+            .tint(Color.tallySelectionInk)
             .accessibilityLabel("Add one to \(challenge.name)")
             .accessibilityIdentifier("detail-increment")
         }
@@ -350,6 +352,7 @@ public struct ChallengeDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.bordered)
+        .tint(Color.tallySelectionInk)
         .accessibilityIdentifier("detail-add-entry")
     }
 

@@ -70,9 +70,14 @@ extension XCUIApplication {
             return
         }
         field.tap()
-        // Select all on the focused field without relying on tap-based text selection.
-        typeKey("a", modifierFlags: .command)
-        typeText(text)
+        let currentValue = field.value as? String ?? ""
+        let characterCount = currentValue == field.placeholderValue ? 0 : currentValue.count
+        // Move the insertion point past the existing digits without relying on text selection.
+        for _ in 0..<characterCount {
+            typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
+        }
+        let deletions = String(repeating: XCUIKeyboardKey.delete.rawValue, count: characterCount)
+        typeText(deletions + text)
     }
 }
 

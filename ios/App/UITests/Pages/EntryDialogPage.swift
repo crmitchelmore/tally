@@ -91,7 +91,7 @@ struct EntryDialogPage {
     func save(file: StaticString = #filePath, line: UInt = #line) {
         let keyboard = app.keyboards.firstMatch
         let dismissKeyboard = keyboard.buttons.matching(
-            NSPredicate(format: "label IN[c] %@", ["Dismiss Keyboard", "Hide Keyboard"])
+            NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Dismiss Keyboard", "Hide Keyboard")
         ).firstMatch
         if dismissKeyboard.isHittable {
             // The iPad sheet moves as the keyboard retracts. Resolve the save target afterwards.

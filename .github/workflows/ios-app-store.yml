@@ -1,129 +1,64 @@
 name: iOS App Store Submission
-
-# TestFlight uploads never reach the public App Store on their own. This attaches a
-# processed build to the App Store version, refreshes screenshots and submits it for
-# App Review. The owner dispatches this workflow when the build is ready.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Marketing version (defaults to ios/VERSION)"
-        required: false
+        required: true
         type: string
       build_number:
-        description: "Exact approved CFBundleVersion (never latest)"
         required: true
         type: string
-      release_notes:
-        description: "What's New (ignored for the first public release)"
-        required: false
-        default: "Bug fixes and improvements"
-        type: string
-      screenshots:
-        description: "Capture and replace App Store screenshots"
-        type: boolean
-        default: true
-      dry_run:
-        description: "Report App Store Connect state without changing anything"
-        type: boolean
-        default: false
-  workflow_call:
-    inputs:
-      version:
-        type: string
-        required: true
-      build_number:
-        type: string
-        required: true
-      release_notes:
-        type: string
-        default: "Bug fixes and improvements"
-      screenshots:
-        type: boolean
-        default: true
       dry_run:
         type: boolean
-        default: false
-
+        default: true
 permissions:
   contents: read
-
-concurrency:
-  group: ios-app-store-submission
-  cancel-in-progress: false
-
 jobs:
-  screenshots:
-    if: inputs.screenshots && !inputs.dry_run
-    uses: ./.github/workflows/store-assets.yml
-    with:
-      platform: ios
-
-  submit:
-    name: Submit for App Review
-    needs: screenshots
-    if: ${{ !cancelled() && (needs.screenshots.result == 'success' || needs.screenshots.result == 'skipped') }}
+  verify:
+    if: github.ref == 'refs/heads/ops/ios-store-readback-261203106' && inputs.dry_run && inputs.version == '1.13.1' && inputs.build_number == '261203106'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 22
-      - name: Validate App Store submission handling
-        run: node --test scripts/app-store-release.test.mjs
-      - name: Download screenshots
-        if: needs.screenshots.result == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: ios-store-screenshots
-          path: store-screenshots
-      - name: Resolve version
-        id: version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: echo "VERSION=${INPUT_VERSION:-$(tr -d '[:space:]' < ios/VERSION)}" >> "$GITHUB_OUTPUT"
-      - name: Check Apple's review slot and exact candidate
-        id: review
-        uses: crmitchelmore/app-ci/actions/app-store-review-gate@9cafc90f6d38ba28a4e19cd9f9c713dd3d1a343f # exact candidate gate
-        with:
-          app-id: ${{ secrets.IOS_APP_ID }}
-          platform: IOS
-          version: ${{ steps.version.outputs.VERSION }}
-          build: ${{ inputs.build_number }}
-          require: preflight
-          recover-draft: 'true'
-        env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-      - name: Submit to App Review
-        if: steps.review.outputs.stage == 'editable'
-        id: submit
+      - name: Read exact candidate and current iOS review slot
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
           APP_ID: ${{ secrets.IOS_APP_ID }}
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          BUILD_NUMBER: ${{ inputs.build_number }}
-          WHATS_NEW: ${{ inputs.release_notes }}
-          DRY_RUN: ${{ inputs.dry_run }}
-          SCREENSHOTS_DIR: ${{ needs.screenshots.result == 'success' && 'store-screenshots/store-assets/appstore' || '' }}
-        shell: bash
         run: |
-          set -o pipefail
-          node scripts/app-store-release.mjs | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Verify the exact submitted version and attached build
-        if: ${{ !inputs.dry_run }}
-        uses: crmitchelmore/app-ci/actions/app-store-review-gate@9cafc90f6d38ba28a4e19cd9f9c713dd3d1a343f # exact candidate gate
-        with:
-          app-id: ${{ secrets.IOS_APP_ID }}
-          platform: IOS
-          version: ${{ steps.version.outputs.VERSION }}
-          build: ${{ inputs.build_number }}
-          require: submitted
-        env:
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          node --input-type=module <<'NODE'
+          import { ascClient, findBuild, makeJWT } from './scripts/app-store-release.mjs';
+
+          const appId = '6757677046';
+          if (process.env.APP_ID !== appId) throw new Error('Unexpected App Store app');
+          const { get } = ascClient({
+            token: () => makeJWT({
+              keyId: process.env.ASC_KEY_ID,
+              issuerId: process.env.ASC_ISSUER_ID,
+              privateKey: process.env.ASC_PRIVATE_KEY,
+            }),
+          });
+          const candidate = await findBuild({ get }, { appId, version: '1.13.1', buildNumber: '261203106' });
+          const { processingState, buildAudienceType, minOsVersion, expired } = candidate.attributes;
+          console.log(JSON.stringify({ version: '1.13.1', build: '261203106', id: candidate.id, processingState, buildAudienceType, minOsVersion, expired }));
+          for (const version of ['1.13.0', '1.13.1']) {
+            const query = new URLSearchParams({ 'filter[platform]': 'IOS', 'filter[versionString]': version, limit: '10' });
+            const records = await get(`/v1/apps/${appId}/appStoreVersions?${query}`);
+            if (records.links?.next || records.data.length > 1) throw new Error('Ambiguous iOS App Store version');
+            const record = records.data[0];
+            if (!record) {
+              console.log(JSON.stringify({ version, state: 'NO_VERSION' }));
+              continue;
+            }
+            const { data: attached } = await get(`/v1/appStoreVersions/${record.id}/build`);
+            const { appVersionState, appStoreState, releaseType } = record.attributes;
+            console.log(JSON.stringify({ version, state: appVersionState || appStoreState, releaseType, attachedBuild: attached?.attributes?.version, attachedBuildId: attached?.id }));
+          }
+          if (processingState !== 'VALID' || buildAudienceType !== 'APP_STORE_ELIGIBLE' || expired) {
+            throw new Error('The exact build is not an eligible processed Store candidate');
+          }
+          NODE

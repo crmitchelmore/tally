@@ -89,9 +89,24 @@ struct EntryDialogPage {
     }
     
     func save(file: StaticString = #filePath, line: UInt = #line) {
+        let keyboard = app.keyboards.firstMatch
+        let dismissKeyboard = keyboard.buttons.matching(
+            NSPredicate(format: "label IN[c] %@", ["Dismiss Keyboard", "Hide Keyboard"])
+        ).firstMatch
+        if dismissKeyboard.isHittable {
+            // The iPad sheet moves as the keyboard retracts. Resolve the save target afterwards.
+            dismissKeyboard.tap()
+            guard keyboard.waitForNonExistence(timeout: 5) else {
+                XCTFail("The entry keyboard did not dismiss", file: file, line: line)
+                return
+            }
+        }
+
         let inline = app.buttons["saveEntryButton"].firstMatch
         let toolbar = app.buttons["addEntryNavButton"].firstMatch
-        if inline.isHittable {
+        if keyboard.exists && toolbar.isHittable {
+            toolbar.tap()
+        } else if inline.isHittable {
             inline.tap()
         } else if toolbar.isHittable {
             toolbar.tap()

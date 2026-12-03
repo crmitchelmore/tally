@@ -110,9 +110,41 @@ class TallyUITestCase: XCTestCase {
         var visiblePlaceholder = false
         if !emptyValue, let placeholderFrame {
             // AX can report 0 for either state. Inspect the field once, after Delete.
-            let image = field.screenshot().image
-            if image.imageOrientation == .up, let pixels = image.cgImage {
-                visiblePlaceholder = Self.showsMutedCountPlaceholder(in: pixels, fieldSize: placeholderFrame.size)
+            let screenshot = field.screenshot()
+            let image = screenshot.image
+            let pixels = image.cgImage
+            let raster = pixels.map { "\($0.width)x\($0.height)" } ?? "unavailable"
+            let rawScale = pixels.map {
+                "\(CGFloat($0.width) / placeholderFrame.width)x\(CGFloat($0.height) / placeholderFrame.height)"
+            } ?? "unavailable"
+            let observation: String
+            if image.imageOrientation != .up {
+                observation = "image orientation rejected before cropping"
+            } else if let pixels {
+                let result = Self.inspectCountPlaceholder(in: pixels, fieldSize: placeholderFrame.size)
+                visiblePlaceholder = result.visible
+                observation = result.metrics
+            } else {
+                observation = "image has no readable CGImage"
+            }
+            if !visiblePlaceholder {
+                XCTContext.runActivity(named: "Rejected post-Delete count image") { activity in
+                    let metrics = XCTAttachment(string: """
+                        AX value: \(lastCountState)
+                        AX frame: \(placeholderFrame)
+                        UIImage orientation raw value: \(image.imageOrientation.rawValue)
+                        UIImage size: \(image.size); scale: \(image.scale); raw raster: \(raster)
+                        Raw pixels per AX point (x, y): \(rawScale)
+                        \(observation)
+                        """)
+                    metrics.name = "Count checkpoint metrics"
+                    metrics.lifetime = .keepAlways
+                    activity.add(metrics)
+                    let capture = XCTAttachment(screenshot: screenshot)
+                    capture.name = "Count field image evaluated after Delete"
+                    capture.lifetime = .keepAlways
+                    activity.add(capture)
+                }
             }
         }
         guard emptyValue || visiblePlaceholder else {
@@ -131,15 +163,19 @@ class TallyUITestCase: XCTestCase {
         }
     }
 
-    private static func showsMutedCountPlaceholder(in image: CGImage, fieldSize: CGSize) -> Bool {
+    private static func inspectCountPlaceholder(in image: CGImage, fieldSize: CGSize)
+        -> (visible: Bool, metrics: String) {
         // Only sample the centered, 48-point monospaced count glyph. The caret is colored;
         // the system placeholder uses muted neutral ink, unlike an entered digit.
         let width = 38
         let height = 42
-        guard fieldSize.width >= CGFloat(width), fieldSize.height >= CGFloat(height) else { return false }
+        guard fieldSize.width >= CGFloat(width), fieldSize.height >= CGFloat(height) else {
+            return (false, "AX field is smaller than the sample rectangle")
+        }
         let scaleX = CGFloat(image.width) / fieldSize.width
         let scaleY = CGFloat(image.height) / fieldSize.height
-        guard abs(scaleX - scaleY) < 0.05 else { return false }
+        let scale = "frame-to-pixel scale: x=\(scaleX), y=\(scaleY)"
+        guard abs(scaleX - scaleY) < 0.05 else { return (false, "\(scale); crop not attempted") }
         let crop = CGRect(x: (CGFloat(image.width) - CGFloat(width) * scaleX) / 2,
                           y: (CGFloat(image.height) - CGFloat(height) * scaleY) / 2,
                           width: CGFloat(width) * scaleX, height: CGFloat(height) * scaleY)
@@ -147,12 +183,13 @@ class TallyUITestCase: XCTestCase {
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                       bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let data = context.data else { return false }
+              let data = context.data else { return (false, "\(scale); unreadable crop \(crop.integral)") }
         context.draw(glyph, in: CGRect(x: 0, y: 0, width: width, height: height))
 
         let pixels = data.assumingMemoryBound(to: UInt8.self)
         let background = (Double(pixels[0]) + Double(pixels[1]) + Double(pixels[2])) / 3
-        guard background <= 48 || background >= 224 else { return false }
+        let sample = "\(scale); crop \(crop.integral); background \(background)"
+        guard background <= 48 || background >= 224 else { return (false, sample) }
         let range = max(background, 255 - background)
         var mutedInk = 0
         var strongInk = 0
@@ -166,7 +203,8 @@ class TallyUITestCase: XCTestCase {
             if contrast > 0.55 { strongInk += 1 }
         }
         let samples = width * height
-        return (samples * 12 / 100...samples * 45 / 100).contains(mutedInk) && strongInk < samples / 100
+        let visible = (samples * 12 / 100...samples * 45 / 100).contains(mutedInk) && strongInk < samples / 100
+        return (visible, "\(sample); muted=\(mutedInk), strong=\(strongInk), samples=\(samples)")
     }
 
     // MARK: - Accessibility Helpers

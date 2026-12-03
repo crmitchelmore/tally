@@ -18,6 +18,10 @@ on:
         required: false
         default: "Bug fixes and improvements"
         type: string
+      upload_only:
+        description: "Validate and upload an App Store candidate without beta distribution"
+        default: false
+        type: boolean
 
 env:
   # The iOS 27.1 SDK or later enables edge-to-edge support on iPhone Duo.
@@ -469,7 +473,7 @@ jobs:
           build: ${{ needs.build-and-upload.outputs.build_number }}
 
       - name: Distribute to TestFlight testers
-        if: success()
+        if: success() && !inputs.upload_only
         uses: actions/github-script@v9
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
@@ -519,7 +523,7 @@ jobs:
             await core.summary.addRaw(`Build ${buildId} processed. Group access verified; beta review ${result.betaReview}.`).write();
 
       - name: Create GitHub Release
-        if: success()
+        if: success() && !inputs.upload_only
         continue-on-error: true
         uses: actions/github-script@v9
         with:

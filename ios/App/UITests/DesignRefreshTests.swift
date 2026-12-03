@@ -103,6 +103,91 @@ extension DesignRefreshTests {
         XCTAssertTrue(app.buttons["Profile"].firstMatch.isHittable)
     }
 
+    func testSelectionStatesInChallengeAndEntryControls() {
+        let name = "Read a little every day"
+        let dashboard = DashboardPage(app: app)
+        waitAndTap(dashboard.createChallengeButton)
+        waitAndTap(app.buttons["reading-idea"])
+
+        let blue = app.buttons["Color #2563EB"]
+        let yellow = app.buttons["Color #CA8A04"]
+        reveal(yellow)
+        XCTAssertTrue(blue.isSelected)
+        XCTAssertFalse(yellow.isSelected)
+        yellow.tap()
+        XCTAssertTrue(yellow.isSelected)
+        XCTAssertFalse(blue.isSelected)
+        captureLayout("selection-color")
+
+        let book = app.buttons["book.fill"]
+        let star = app.buttons["star.fill"]
+        reveal(star)
+        XCTAssertTrue(book.isSelected)
+        star.tap()
+        XCTAssertTrue(star.isSelected)
+        XCTAssertFalse(book.isSelected)
+        captureLayout("selection-icon")
+        waitAndTap(app.buttons["save-challenge-button"])
+
+        waitAndTap(dashboard.createChallengeButton)
+        waitAndTap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Movement")).firstMatch)
+        waitAndTap(app.buttons["save-challenge-button"])
+
+        let reading = app.buttons["open-challenge-Read a little every day"]
+        let movement = app.buttons["open-challenge-Make time to move"]
+        XCTAssertTrue(reading.waitForExistence(timeout: 8))
+        XCTAssertFalse(reading.isSelected)
+        XCTAssertFalse(movement.isSelected)
+        captureLayout("selection-challenges")
+
+        waitAndTap(dashboard.quickAddButton(forChallenge: name))
+        waitAndTap(app.buttons["More options"])
+        let good = app.buttons["feelingGood"]
+        reveal(good)
+        XCTAssertFalse(good.isSelected)
+        good.tap()
+        XCTAssertTrue(good.isSelected)
+        captureLayout("selection-add-entry-feeling")
+        waitAndTap(app.buttons["addEntryNavButton"])
+
+        waitAndTap(reading)
+        XCTAssertTrue(app.staticTexts["challenge-total-count"].waitForExistence(timeout: 8))
+        if reading.isHittable {
+            XCTAssertTrue(reading.isSelected)
+            XCTAssertFalse(movement.isSelected)
+            captureLayout("selection-sidebar-detail")
+        }
+
+        let date = app.buttons["Date"]
+        let count = app.buttons["Count"]
+        reveal(count)
+        XCTAssertTrue(date.isSelected)
+        XCTAssertFalse(count.isSelected)
+        count.tap()
+        XCTAssertTrue(count.isSelected)
+        XCTAssertFalse(date.isSelected)
+        captureLayout("selection-history-sort")
+
+        let edit = app.buttons.matching(identifier: "Edit entry").firstMatch
+        reveal(edit)
+        edit.tap()
+        reveal(good)
+        XCTAssertTrue(good.isSelected)
+        let tough = app.buttons["feelingTough"]
+        tough.tap()
+        XCTAssertTrue(tough.isSelected)
+        XCTAssertFalse(good.isSelected)
+        captureLayout("selection-edit-entry-feeling")
+        waitAndTap(app.navigationBars["Edit Entry"].buttons["Cancel"])
+    }
+
+    private func reveal(_ element: XCUIElement) {
+        for _ in 0..<7 where !element.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable, "Could not reveal \(element)")
+    }
+
     private func assertLabel(_ element: XCUIElement, contains value: String) {
         waitForLabel(element, matching: NSPredicate(format: "label CONTAINS %@", value))
     }

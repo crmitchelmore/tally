@@ -378,29 +378,32 @@ public struct EditEntrySheet: View {
     }
     
     private func feelingButton(_ feeling: Feeling, emoji: String, label: String) -> some View {
-        Button {
-            if selectedFeeling == feeling {
-                selectedFeeling = nil
-            } else {
-                selectedFeeling = feeling
-            }
+        let isSelected = selectedFeeling == feeling
+        return Button {
+            selectedFeeling = isSelected ? nil : feeling
         } label: {
             VStack(spacing: 4) {
                 Text(emoji)
                     .font(.system(size: 28))
                 Text(label)
                     .font(.tallyLabelSmall)
-                    .foregroundColor(selectedFeeling == feeling ? Color.tallyInk : Color.tallyInkSecondary)
+                    .foregroundStyle(isSelected ? Color.tallyInk : Color.tallyInkSecondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, TallySpacing.sm)
-            .background(selectedFeeling == feeling ? Color.tallyAccent.opacity(0.2) : Color.tallyPaperTint)
-            .cornerRadius(12)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(selectedFeeling == feeling ? Color.tallyAccent : Color.clear, lineWidth: 2)
+            .background(
+                isSelected ? Color.tallyAccentSubtle : Color.tallyPaperTint,
+                in: RoundedRectangle(cornerRadius: 12)
             )
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.tallySelectionInk, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
         }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("feeling\(feeling.rawValue.capitalized)")
     }
     

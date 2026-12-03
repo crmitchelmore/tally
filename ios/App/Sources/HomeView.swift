@@ -292,8 +292,8 @@ private struct ChallengePickerRow: View {
                                 .font(.body.weight(.semibold).monospacedDigit())
                                 .padding(.horizontal, TallySpacing.sm)
                                 .frame(minWidth: 48, minHeight: 48)
-                                .background(Color.tallyAccent, in: RoundedRectangle(cornerRadius: 12))
-                                .foregroundStyle(.white)
+                                .background(Color.tallySelectionInk, in: RoundedRectangle(cornerRadius: 12))
+                                .foregroundStyle(Color.tallyOnSelectionInk)
                         }
                         .buttonStyle(TallyPressStyle())
                         .accessibilityLabel("Add one to \(challenge.name)")
@@ -315,9 +315,16 @@ private struct ChallengePickerRow: View {
         .padding(.horizontal, TallySpacing.md)
         .padding(.vertical, TallySpacing.xs)
         .background(
-            isSelected ? Color.tallyAccent.opacity(0.12) : Color.tallySurface,
+            isSelected ? Color.tallyAccentSubtle : Color.tallySurface,
             in: RoundedRectangle(cornerRadius: 14)
         )
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color.tallySelectionInk, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("challenge-card-\(challenge.name)")
     }

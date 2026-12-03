@@ -3,9 +3,17 @@
 Read [.github/copilot-instructions.md](.github/copilot-instructions.md) for the
 project rules. This file adds guidance shared across agent tools.
 
+## Audience and production
+
+The owner uses Tally for personal tracking. The production web app also serves a broader audience through public challenge discovery and handles authenticated account data. Use synthetic entries to smoke-test the affected client and check public and private visibility when changing sharing. Access, user data, destructive changes and substantial migrations require explicit approval.
+
+A push to `main` starts CI. Public web production requires an explicit, environment-approved promotion of the tested `main` revision through [Deploy Production](.github/workflows/deploy-production.yml). Routine copy and icon changes can use the owner-approved Vercel lane. Higher-risk changes require an independent reviewer and may also deploy Convex. Keep a known working revision and check that the previous client remains compatible with the deployed backend. The internal Alpha instruction below does not authorise web production or an App Store release.
+
 ## Alpha completion
 
-Keep each task open until its changes have shipped to Alpha. For iOS, verify that the TestFlight build comes from a revision containing the change, that Apple has finished processing it, and that the configured Alpha testers have access. Record the shipped revision, version, build number and release run in the completion report. If distribution is blocked, report the blocker and keep the task open.
+When the required checks pass, start the build and distribute it to internal Alpha testers without waiting for the owner to initiate either step. Verify the affected flows on each applicable platform and report any remaining device checks for the owner’s Alpha review. Stable release requires separate authorization.
+
+For a releasable application change, keep the task open until its changes have shipped to Alpha. Documentation-only changes do not need a new TestFlight build. For iOS, verify that the TestFlight build comes from a revision containing the change, that Apple has finished processing it, and that the configured Alpha testers have access. Record the shipped revision, version, build number and release run in the completion report. If distribution is blocked, report the blocker and keep the task open.
 
 ## Batched Alphas
 

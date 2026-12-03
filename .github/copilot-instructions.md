@@ -54,7 +54,7 @@ iOS releases are automated via conventional commits:
 
 **No manual tagging is needed.** Just use the correct conventional commit prefix and push to main.
 
-To force a release for non-standard commit types, use `fix:` or `feat:` prefix as appropriate.
+Use the commit type that describes the change. Documentation-only work uses `docs:`. Check the production and Alpha requirements in `AGENTS.md` before merging.
 
 ## App Store Connect API
 

@@ -7,7 +7,7 @@ project rules. This file adds guidance shared across agent tools.
 
 The owner uses Tally for personal tracking. The production web app also serves a broader audience through public challenge discovery and handles authenticated account data. Use synthetic entries to smoke-test the affected client and check public and private visibility when changing sharing. Access, user data, destructive changes and substantial migrations require explicit approval.
 
-A push to `main` starts CI. Public web production requires an explicit, environment-approved promotion of the tested `main` revision through [Deploy Production](.github/workflows/deploy-production.yml). Routine copy and icon changes can use the owner-approved Vercel lane. Higher-risk changes require an independent reviewer and may also deploy Convex. Keep a known working revision and check that the previous client remains compatible with the deployed backend. The internal Alpha instruction below does not authorise web production or an App Store release.
+A push to `main` starts CI. Public web production requires an explicit, environment-approved promotion of the tested `main` revision through [Deploy Production](.github/workflows/deploy-production.yml). Routine copy and icon changes can use the owner-approved Vercel lane. Higher-risk changes require an independent reviewer. Their promotion deploys Convex and verifies its capabilities before publishing to Vercel. Keep a known working revision and check that the previous client remains compatible with the deployed backend. The internal Alpha instruction below does not authorise web production or an App Store release.
 
 ## Alpha completion
 

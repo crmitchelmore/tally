@@ -121,7 +121,7 @@ Convex deploys before the web release, so keep backend changes additive: the cur
 Common pitfall: if the Convex deploy or capability check fails, the web release is blocked; if Convex is stale, new fields return 500 errors.
 
 ### Debugging Convex 500 errors
-1. Check the latest Deploy Production run: did "Deploy matching Convex backend" and "Verify deployed backend capability" succeed?
+1. Check the latest higher-risk promotion: did "Deploy matching Convex backend" and "Verify deployed backend capability before web release" succeed? Routine promotions skip both steps.
 2. Verify mutation args match schema fields
 3. Check Convex dashboard logs at https://dashboard.convex.dev
 

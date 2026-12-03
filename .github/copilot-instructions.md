@@ -54,7 +54,7 @@ iOS releases are automated via conventional commits:
 
 **No manual tagging is needed.** Just use the correct conventional commit prefix and push to main.
 
-Use the commit type that describes the change. Documentation-only work uses `docs:`. Check the main-push production effects in `AGENTS.md` before merging.
+Use the commit type that describes the change. Documentation-only work uses `docs:`. Check the production and Alpha requirements in `AGENTS.md` before merging.
 
 ## App Store Connect API
 
@@ -103,7 +103,7 @@ The Tessl verifier `verifiers/calendar-day-local-time.json` (configured in `tess
 
 ## Convex Deployment
 
-Convex functions live in `tally-web/convex/` and deploy separately from the Vercel web app. The **Deploy Production** workflow (`.github/workflows/deploy-production.yml`) runs on every push to `main`: it builds the web app, deploys Convex with `bunx convex deploy` behind the target guard `scripts/verify-convex-target.cjs`, checks the deployed backend with `scripts/verify-backend-capability.cjs`, and only then deploys Vercel. Convex schema and mutation changes ship when they merge to `main`.
+Convex functions live in `tally-web/convex/`. On live `main`, every push starts [Deploy Production](workflows/deploy-production.yml) for Convex and Vercel. Draft #266 proposes explicit, environment-approved promotion of a tested `main` revision. In the proposal, higher-risk promotion deploys and verifies Convex before Vercel. The [routine allowlist](../docs/web-production.md#routine-allowlist) covers specific plain copy and named PNG replacements in Vercel only.
 
 ### Convex Workflow
 
@@ -114,14 +114,14 @@ When modifying Convex schema or mutations:
 4. Update `tally-web/src/app/api/v1/_lib/convex-server.ts` TypeScript types
 5. Validate every new request field in `tally-web/src/app/api/v1/_lib/validate.ts`, in both the create and update validators (for example `validateCreateChallenge` and `validateUpdateChallenge`), so bad input returns 400 rather than a Convex 500. For user data, carry the field through `exportUserData`/`importUserData` in `tally-web/src/app/api/v1/_lib/store.ts`.
 6. Update API routes to pass new fields through
-7. Merge to `main`; Deploy Production deploys Convex before Vercel
+7. Confirm the live production effects before merging to `main`. The [proposed promotion process](../docs/web-production.md) applies after the cutover.
 
 Convex deploys before the web release, so keep backend changes additive: the currently deployed web app must keep working against the new schema.
 
 Common pitfall: if the Convex deploy or capability check fails, the web release is blocked; if Convex is stale, new fields return 500 errors.
 
 ### Debugging Convex 500 errors
-1. Check the latest Deploy Production run: did "Deploy matching Convex backend" and "Verify deployed backend capability" succeed?
+1. Check whether "Deploy matching Convex backend" and "Verify deployed backend capability before web release" succeeded in the latest live Deploy Production run. After the proposed cutover, check the latest higher-risk promotion because routine promotion skips both steps.
 2. Verify mutation args match schema fields
 3. Check Convex dashboard logs at https://dashboard.convex.dev
 

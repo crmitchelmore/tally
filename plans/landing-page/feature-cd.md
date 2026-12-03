@@ -1,5 +1,7 @@
 # Feature: Landing page + web app — CD (deploy early)
 
+> Historical implementation plan. The [web production promotion workflow](../../docs/web-production.md) supersedes the automatic production trigger described below.
+
 ## Goal
 Be able to deploy a "hello world" version of the landing page and the web app to **production** immediately, so copy/CTA can be reviewed on a real URL and iterated quickly.
 

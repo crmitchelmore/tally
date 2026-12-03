@@ -67,14 +67,28 @@ class TallyUITestCase: XCTestCase {
         }
 
         func sendKey(_ label: String, fallback: String) {
-            let key = app.keyboards.descendants(matching: .any).matching(
-                NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", label, label)
-            ).firstMatch
+            let appFrame = app.frame
+            let matchingKey = NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", label, label)
+            var tapPoint: CGPoint?
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                key.exists && key.isHittable
+                for keyboard in self.app.keyboards.allElementsBoundByIndex {
+                    let visibleKeyboard = keyboard.frame.intersection(appFrame)
+                    guard !visibleKeyboard.isEmpty else { continue }
+                    let key = keyboard.keys.matching(matchingKey).firstMatch
+                    guard key.exists else { continue }
+                    let frame = key.frame
+                    let center = CGPoint(x: frame.midX, y: frame.midY)
+                    guard !frame.isEmpty, visibleKeyboard.contains(center) else { continue }
+                    tapPoint = center
+                    return true
+                }
+                return false
             }, object: nil)
-            if XCTWaiter.wait(for: [ready], timeout: 3) == .completed {
-                key.tap()
+            if XCTWaiter.wait(for: [ready], timeout: 3) == .completed, let tapPoint {
+                // The system keyboard may publish a frame without a valid activation point.
+                app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: tapPoint.x - appFrame.minX, dy: tapPoint.y - appFrame.minY))
+                    .tap()
             } else {
                 // Docked and floating keyboards do not always expose the same accessible keys.
                 captureInput("Keypad key \(label) was unavailable before field typing")

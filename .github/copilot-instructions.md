@@ -103,7 +103,7 @@ The Tessl verifier `verifiers/calendar-day-local-time.json` (configured in `tess
 
 ## Convex Deployment
 
-Convex functions live in `tally-web/convex/`. The [web production workflow](workflows/deploy-production.yml) takes an explicit, environment-approved promotion of a tested main revision. It deploys the target-checked Convex backend, verifies its capability, and deploys Vercel. See [release setup and operation](../docs/web-production.md).
+Convex functions live in `tally-web/convex/`. On live `main`, every push starts [Deploy Production](workflows/deploy-production.yml) for Convex and Vercel. Draft #266 proposes explicit, environment-approved promotion of a tested `main` revision. In the proposal, higher-risk promotion deploys and verifies Convex before Vercel. The [routine allowlist](../docs/web-production.md#routine-allowlist) covers specific plain copy and named PNG replacements in Vercel only.
 
 ### Convex Workflow
 
@@ -114,14 +114,14 @@ When modifying Convex schema or mutations:
 4. Update `tally-web/src/app/api/v1/_lib/convex-server.ts` TypeScript types
 5. Validate every new request field in `tally-web/src/app/api/v1/_lib/validate.ts`, in both the create and update validators (for example `validateCreateChallenge` and `validateUpdateChallenge`), so bad input returns 400 rather than a Convex 500. For user data, carry the field through `exportUserData`/`importUserData` in `tally-web/src/app/api/v1/_lib/store.ts`.
 6. Update API routes to pass new fields through
-7. After main CI passes, follow the web production promotion process to release Convex and Vercel.
+7. Confirm the live production effects before merging to `main`. The [proposed promotion process](../docs/web-production.md) applies after the cutover.
 
 Convex deploys before the web release, so keep backend changes additive: the currently deployed web app must keep working against the new schema.
 
 Common pitfall: if the Convex deploy or capability check fails, the web release is blocked; if Convex is stale, new fields return 500 errors.
 
 ### Debugging Convex 500 errors
-1. Check the latest higher-risk promotion: did "Deploy matching Convex backend" and "Verify deployed backend capability before web release" succeed? Routine promotions skip both steps.
+1. Check whether "Deploy matching Convex backend" and "Verify deployed backend capability before web release" succeeded in the latest live Deploy Production run. After the proposed cutover, check the latest higher-risk promotion because routine promotion skips both steps.
 2. Verify mutation args match schema fields
 3. Check Convex dashboard logs at https://dashboard.convex.dev
 

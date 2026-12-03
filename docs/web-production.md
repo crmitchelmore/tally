@@ -2,7 +2,7 @@
 
 ## Live main and the draft
 
-On 2 December 2026, main at `4b569296` starts **Deploy Production** on every push, including documentation merges. A Tessl merge of #265 triggered Convex and Vercel publication. GitHub reported `build` as the required status check for non-admins. It aggregates the selected platform jobs. Playwright runs separately. [Live workflow](https://github.com/crmitchelmore/tally/blob/4b569296840e3055af0f45923d172b248ebfecf6/.github/workflows/deploy-production.yml) · [Tessl production run](https://github.com/crmitchelmore/tally/actions/runs/46843264393)
+Live `main` at `5e0c63e5` starts **Deploy Production** on every push, including documentation merges. The docs-only #264 merge triggered Convex and Vercel publication. GitHub reported `build` as the required status check for non-admins. Playwright runs separately. Draft #266 proposes a protected dispatch-only path. Activation remains held. [Live workflow](https://github.com/crmitchelmore/tally/blob/5e0c63e512ce4bbd9a4d3471694ad1fc38d51326/.github/workflows/deploy-production.yml) · [Production run](https://github.com/crmitchelmore/tally/actions/runs/46917048281)
 
 Draft #266 separates owner-only Alpha from public production. Alpha reuses the existing web and Playwright jobs for the same SHA. Its receipt records outstanding physical-device checks. Confirm the actual artifact and tester access when claiming a delivery. Documentation alone needs no Alpha build. The shared pilot proved the CI receipt on `4b569296`. [Audience and Alpha guidance](https://github.com/crmitchelmore/tally/blob/4dd2a889d1e369e314d7fb33ba5618e38b60a187/AGENTS.md) · [Shared pilot](https://github.com/crmitchelmore/app-ci/actions/runs/46854767099)
 
@@ -14,7 +14,16 @@ Draft #266 separates owner-only Alpha from public production. Alpha reuses the e
 | Routine | A vetted release owner describes the effect, requests promotion, inspects the plan and can approve their own request in `web-production-routine`. The publisher uses a credential restricted to the intended Vercel project. It preserves the project's configured production environment and performs no Convex deployment. |
 | Higher risk | A vetted owner describes the specific effect. A distinct vetted human approves in `web-production`, with native self-review prevention. Review access, public/private visibility, data recovery and previous-client compatibility as applicable. This lane can publish the target-checked Convex backend, verify its capability, publish Vercel and smoke-test the result. |
 
-The default `unclassified` cannot publish. The routine pilot admits replacements of named public PNG icons and plain paragraph or heading copy in existing public landing or store pages. It checks both revisions of each regular file. Changes to executable markup, links, dependencies, workflow policy, access, data handling or migrations, and new, renamed or unknown files cannot use this lane. A broader change requires review of its effects and an explicit higher-risk request, or a separately reviewed expansion of the routine classifier. A mixed batch inherits its most restrictive change. Use synthetic entries for affected flows. Check public/private visibility whenever sharing changes.
+The default `unclassified` cannot publish. A broader change requires review of its effects and an explicit higher-risk request, or a separately reviewed expansion of the routine classifier. A mixed batch inherits its most restrictive change. Use synthetic entries for affected flows. Check public and private visibility whenever sharing changes.
+
+### Routine allowlist
+
+Both revisions must be ordinary non-executable files (`100644`), and the file must be modified in place. Additions, deletions, renames, mode changes and SVGs are outside routine scope.
+
+- **Copy.** Edit existing single-line plain text inside unchanged `<p>` or `<h1>`–`<h6>` tags in `tally-web/src/app/page.tsx`, `tally-web/src/app/ios/page.tsx` or `tally-web/src/app/android/page.tsx`. The classifier permits letters, numbers, spaces and its listed punctuation. It preserves attributes, tag boundaries, links and executable markup.
+- **PNG replacement.** Under `tally-web/public/`, replace only `apple-touch-icon.png`, `favicon-16x16.png`, `favicon-32x32.png`, `favicon-48x48.png`, `icon-192.png`, `icon-512.png` or `icon-maskable-512.png`. The replacement must carry the PNG file signature.
+
+[Classifier source](../scripts/web-release-scope.mjs).
 
 ## Evidence and publication history
 

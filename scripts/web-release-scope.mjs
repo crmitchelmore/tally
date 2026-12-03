@@ -159,7 +159,9 @@ export function releaseScope(env, read, git, phase) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const env = process.env;
   const scope = releaseScope(env,
-    path => JSON.parse(execFileSync("gh", ["api", "--method", "GET", "repos/" + repository + "/" + path], { encoding: "utf8" })),
+    path => JSON.parse(execFileSync("gh", ["api", "--method", "GET", "repos/" + repository + "/" + path], {
+      encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
+    })),
     args => execFileSync("git", ["-C", env.GITHUB_WORKSPACE, ...args], { maxBuffer: 16 * 1024 * 1024 }), process.argv[2]);
   appendFileSync(env.GITHUB_OUTPUT, `base=${scope.base}\nenvironment=${scope.environment}\n`);
   // Render the human's effect as escaped text, never as workflow syntax or markup.

@@ -48,6 +48,28 @@ class TallyUITestCase: XCTestCase {
         element.tap()
     }
     
+    func enter25AfterClearingInitialCount(in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(field.waitForExistence(timeout: 5), file: file, line: line)
+        XCTAssertEqual(field.value as? String, "1", "Expected the initial count", file: file, line: line)
+        field.tap()
+        app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
+        app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+
+        let cleared = NSPredicate { _, _ in
+            guard field.exists else { return false }
+            guard let value = field.value as? String else { return false }
+            return value.isEmpty || (value == "0" && field.placeholderValue == "0")
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: cleared, object: nil)
+        guard XCTWaiter.wait(for: [expectation], timeout: 5) == .completed else {
+            XCTFail("Deleting the initial 1 did not clear the count field", file: file, line: line)
+            return
+        }
+
+        app.typeText("25")
+        XCTAssertEqual(field.value as? String, "25", file: file, line: line)
+    }
+
     // MARK: - Accessibility Helpers
     
     func element(withIdentifier identifier: String) -> XCUIElement {

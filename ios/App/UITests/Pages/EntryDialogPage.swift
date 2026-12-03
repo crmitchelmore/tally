@@ -135,11 +135,31 @@ struct EntryDialogPage {
                 if !inline.isHittable {
                     sheet.swipeUp()
                 }
-                guard inline.isHittable else {
-                    XCTFail("Neither entry save button is hittable", file: file, line: line)
+                // The iPad sheet can move again while the floating keyboard docks.
+                // Wait for the inline control to settle before resolving the single tap.
+                var lastFrame: CGRect?
+                var stableSince = ProcessInfo.processInfo.systemUptime
+                let settled = NSPredicate { _, _ in
+                    let button = app.buttons["saveEntryButton"].firstMatch
+                    guard button.exists, button.isEnabled, button.isHittable else {
+                        lastFrame = nil
+                        return false
+                    }
+                    let frame = button.frame
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard !frame.isEmpty, lastFrame == frame else {
+                        lastFrame = frame
+                        stableSince = now
+                        return false
+                    }
+                    return now - stableSince >= 0.5
+                }
+                let ready = XCTNSPredicateExpectation(predicate: settled, object: nil)
+                guard XCTWaiter.wait(for: [ready], timeout: 6) == .completed else {
+                    XCTFail("The inline save control did not settle into a tappable position", file: file, line: line)
                     return
                 }
-                inline.tap()
+                app.buttons["saveEntryButton"].firstMatch.tap()
             }
         }
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),

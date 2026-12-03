@@ -12,7 +12,7 @@ final class DesignRefreshTests: TallyUITestCase {
         let log = dashboard.quickAddButton(forChallenge: "Read a little every day")
         waitAndTap(log)
         let entry = EntryDialogPage(app: app)
-        entry.setCountWithIncrementButtons(25)
+        enter25AfterClearingInitialCount(in: entry.countInput)
         entry.save()
 
         let progress = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "25 of 500")).firstMatch
@@ -54,10 +54,8 @@ extension DesignRefreshTests {
 
         waitAndTap(app.buttons["detail-add-entry"])
         let entry = EntryDialogPage(app: app)
-        entry.setCountWithIncrementButtons(25)
+        enter25AfterClearingInitialCount(in: entry.countInput)
         let count = entry.countInput
-        count.tap()
-        count.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(count.waitForExistence(timeout: 5))
         XCTAssertEqual(count.value as? String, "25")

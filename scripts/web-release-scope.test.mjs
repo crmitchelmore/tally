@@ -30,7 +30,7 @@ function scope(options = {}) {
   const { overrides = {}, issuer = current, history = [current, prior], publisher = jobs(), target = environment, branch = policies,
     files = [change], oldText = "<p>Try the web.</p>", newText = "<p>Try Tally today.</p>" } = options;
   const data = { "actions/runs/101": issuer, "branches/main": { protected: true, commit: {sha} },
-    "actions/workflows/deploy-production.yml/runs?branch=main&per_page=100&page=1": { workflow_runs: history },
+    "actions/workflows/deploy-production.yml/runs?per_page=100&page=1": { total_count: history.length, workflow_runs: history },
     "actions/runs/100/attempts/1/jobs?per_page=100": publisher, "environments/web-production-routine": target,
     "environments/web-production-routine/deployment-branch-policies?per_page=100": branch };
   const read = key => { if (!Object.hasOwn(data, key)) throw Error("Unexpected read " + key); return data[key]; };
@@ -86,7 +86,7 @@ test("a successful routine web-only publication is a baseline", () => {
 test("credential-free plan, rehearsal and a skipped publisher cannot replace real production evidence", () => {
   const unused = { ...prior, id: 99, event: "workflow_dispatch" };
   const history = ["plan", "rehearse"].map((mode, index) => ({...unused, id: 97 + index, display_title: "Web production " + mode + " for " + base}));
-  const get = key => key.includes("/workflows/") ? {workflow_runs: [...history, unused, prior]} :
+  const get = key => key.includes("/workflows/") ? {total_count: history.length + 2, workflow_runs: [...history, unused, prior]} :
     key.includes("/99/") ? {total_count: 1, jobs: [{...jobs().jobs[0], run_id: 99, conclusion: "skipped", steps: []}]} : jobs();
   expect(publishedBase(env, get)).toBe(base);
 });
@@ -121,7 +121,7 @@ test("real git history includes earlier unsent changes even when the last commit
 
 test("a cancelled approval without a runner or steps can be skipped", () => {
   const cancelled = { ...prior, id: 102, event: "workflow_dispatch", conclusion: "cancelled" };
-  const history = key => key.includes("/workflows/") ? { workflow_runs: [cancelled, prior] } : jobs();
+  const history = key => key.includes("/workflows/") ? { total_count: 2, workflow_runs: [cancelled, prior] } : jobs();
   const stopped = { ...jobs().jobs[0], run_id: 102, conclusion: "cancelled",
     runner_id: null, runner_name: null, steps: [] };
   const baseline = job => publishedBase(env, key => key.includes("/102/")
@@ -137,16 +137,39 @@ test("a cancelled approval without a runner or steps can be skipped", () => {
     { name: routine, status: "completed", conclusion: "skipped" }] })).toThrow("Partial or unverified");
 });
 
-test("publication history follows full pages and fails closed if history shifts or ends", () => {
-  const plans = Array.from({ length: 100 }, (_, i) => ({ ...prior, id: 300 - i, event: "workflow_dispatch",
-    display_title: "Web production plan for " + base }));
-  const baseline = next => publishedBase(env, key => {
-    if (key.endsWith("&page=1")) return { workflow_runs: plans };
-    if (key.endsWith("&page=2")) return { workflow_runs: next };
+test("unfiltered history finds a main baseline after 1,100 newer mixed-branch runs", () => {
+  const plans = Array.from({ length: 1100 }, (_, i) => ({
+    ...prior, id: 2000 - i, event: "workflow_dispatch", head_branch: i % 2 ? "main" : "feature/example",
+    display_title: "Web production plan for " + base,
+  }));
+  const offMain = { ...prior, id: 102, event: "workflow_dispatch", head_branch: "feature/example" };
+  const read = (runs, publisher = jobs(), mutatePage = (_, result) => result) => key => {
+    const match = /^actions\/workflows\/deploy-production\.yml\/runs\?per_page=100&page=(\d+)$/.exec(key);
+    if (match) {
+      const page = Number(match[1]);
+      return mutatePage(page, { total_count: runs.length, workflow_runs: runs.slice((page - 1) * 100, page * 100) });
+    }
+    if (key.includes("/102/")) return publisher;
     if (key.includes("/100/")) return jobs();
     throw Error("Unexpected read " + key);
-  });
-  expect(baseline([prior])).toBe(base);
-  expect(() => baseline([plans.at(-1), prior])).toThrow("changing publication history");
-  expect(() => baseline([])).toThrow("No verified production baseline");
+  };
+  const stopped = { ...jobs().jobs[0], run_id: 102, conclusion: "skipped", steps: [] };
+  const history = [...plans, offMain, prior];
+  expect(publishedBase(env, read(history, { total_count: 1, jobs: [stopped] }))).toBe(base);
+  const partial = { ...jobs().jobs[0], run_id: 102, conclusion: "cancelled",
+    steps: [ { name: backend, status: "completed", conclusion: "cancelled" },
+      { name: high, status: "completed", conclusion: "skipped" },
+      { name: routine, status: "completed", conclusion: "skipped" } ] };
+  expect(() => publishedBase(env, read(history, { total_count: 1, jobs: [partial] }))).toThrow("Partial or unverified");
+  const published = { ...jobs({ [backend]: "success", [high]: "success", [routine]: "skipped",
+    "Smoke tests": "success" }).jobs[0], run_id: 102 };
+  expect(() => publishedBase(env, read(history, { total_count: 1, jobs: [published] }))).toThrow("Off-main publication");
+  expect(() => publishedBase(env, read([...plans, plans.at(-1), prior]))).toThrow("changing publication history");
+  expect(() => publishedBase(env, read(plans))).toThrow("No verified production baseline");
+  expect(() => publishedBase(env, read([...plans, prior], undefined, (page, result) =>
+    page === 2 ? { ...result, total_count: result.total_count - 1 } : result))).toThrow("changing publication history");
+  let firstPageReads = 0;
+  expect(() => publishedBase(env, read([...plans, prior], undefined, (page, result) =>
+    page === 1 && ++firstPageReads === 2
+      ? { ...result, workflow_runs: result.workflow_runs.slice(1) } : result))).toThrow("Changing publication history");
 });

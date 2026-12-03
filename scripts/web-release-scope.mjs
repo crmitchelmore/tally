@@ -54,12 +54,22 @@ function publisherBaseline(run, read) {
 // Walk newest to oldest. Every newer potential publication must be accounted for
 // before an older successful run can certify the live baseline.
 export function publishedBase(env, read) {
+  // GitHub caps filtered workflow-run searches at 1,000 results.
+  const pageSize = 100;
+  const readPage = page => read(`actions/workflows/deploy-production.yml/runs?per_page=${pageSize}&page=${page}`);
   const seen = new Set();
+  let total, firstId;
   for (let page = 1; ; page++) {
-    const { workflow_runs: runs } = read(`actions/workflows/deploy-production.yml/runs?branch=main&per_page=100&page=${page}`);
-    if (!Array.isArray(runs) || runs.length > 100) throw Error("Incomplete publication history");
+    const { total_count: count, workflow_runs: runs } = readPage(page);
+    if (page === 1) {
+      total = count;
+      firstId = runs?.[0]?.id;
+    }
+    if (!Number.isSafeInteger(total) || total < 0 || count !== total ||
+        !Array.isArray(runs) || runs.length !== Math.min(pageSize, total - seen.size))
+      throw Error("Incomplete or changing publication history");
     for (const run of runs) {
-      if (run.path !== workflow || run.head_branch !== "main" || !fullSha.test(run.head_sha) ||
+      if (run.path !== workflow || typeof run.head_branch !== "string" || !run.head_branch || !fullSha.test(run.head_sha) ||
           run.repository?.full_name !== repository || run.head_repository?.full_name !== repository ||
           !Number.isSafeInteger(run.id) || run.id <= 0 || seen.has(run.id))
         throw Error("Untrusted or changing publication history");
@@ -70,9 +80,18 @@ export function publishedBase(env, read) {
       if (!["push", "workflow_dispatch"].includes(run.event) || run.status !== "completed" || run.run_attempt !== 1)
         throw Error("Concurrent, repeated or unknown production run. Reconcile publication history.");
       const base = publisherBaseline(run, read);
-      if (base) return base;
+      if (!base) continue;
+      // The legacy workflow accepted a manual dispatch outside main. Only
+      // main can certify a baseline, and an off-main write needs reconciliation.
+      if (run.head_branch !== "main") throw Error("Off-main publication. Reconcile provider state.");
+      if (page > 1) {
+        const latest = readPage(1);
+        if (latest.total_count !== total || latest.workflow_runs?.[0]?.id !== firstId)
+          throw Error("Changing publication history");
+      }
+      return base;
     }
-    if (runs.length < 100) break;
+    if (seen.size === total) break;
   }
   throw Error("No verified production baseline in available workflow history. Reconcile provider state.");
 }

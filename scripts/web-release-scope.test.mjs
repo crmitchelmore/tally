@@ -17,7 +17,7 @@ const owner = { type: "User", id: 41 };
 const current = { ...prior, id: 101, event: "workflow_dispatch", head_sha: sha, actor: owner, triggering_actor: owner };
 const backend = "Deploy matching Convex backend", high = "Deploy (Vercel)", routine = "Publish routine web assets (Vercel)";
 function jobs(steps = { [backend]: "success", [high]: "success", "Smoke tests": "success" }) {
-  return { total_count: 1, jobs: [{ name: "deploy-production", conclusion: "success", head_sha: base, run_id: 100,
+  return { total_count: 1, jobs: [{ name: "deploy-production", status: "completed", conclusion: "success", head_sha: base, run_id: 100,
     run_attempt: 1, steps: Object.entries(steps).map(([name, conclusion]) => ({ name, conclusion, status: "completed" })) }] };
 }
 const environment = { name: "web-production-routine", can_admins_bypass: false,
@@ -30,7 +30,7 @@ function scope(options = {}) {
   const { overrides = {}, issuer = current, history = [current, prior], publisher = jobs(), target = environment, branch = policies,
     files = [change], oldText = "<p>Try the web.</p>", newText = "<p>Try Tally today.</p>" } = options;
   const data = { "actions/runs/101": issuer, "branches/main": { protected: true, commit: {sha} },
-    "actions/workflows/deploy-production.yml/runs?branch=main&per_page=100": { workflow_runs: history },
+    "actions/workflows/deploy-production.yml/runs?branch=main&per_page=100&page=1": { workflow_runs: history },
     "actions/runs/100/attempts/1/jobs?per_page=100": publisher, "environments/web-production-routine": target,
     "environments/web-production-routine/deployment-branch-policies?per_page=100": branch };
   const read = key => { if (!Object.hasOwn(data, key)) throw Error("Unexpected read " + key); return data[key]; };
@@ -81,13 +81,13 @@ for (const [name, args] of Object.entries({
 })) test("deny " + name, () => expect(() => scope(args)).toThrow());
 
 test("a successful routine web-only publication is a baseline", () => {
-  expect(scope({ publisher: jobs({ [backend]: "skipped", [high]: "skipped", [routine]: "success", "Smoke tests": "success" }) }).base).toBe(base);
+  expect(scope({ history: [current, { ...prior, event: "workflow_dispatch" }], publisher: jobs({ [backend]: "skipped", [high]: "skipped", [routine]: "success", "Smoke tests": "success" }) }).base).toBe(base);
 });
 test("credential-free plan, rehearsal and a skipped publisher cannot replace real production evidence", () => {
   const unused = { ...prior, id: 99, event: "workflow_dispatch" };
-  const history = ["plan", "rehearse"].map(mode => ({...unused, display_title: "Web production " + mode + " for " + base}));
+  const history = ["plan", "rehearse"].map((mode, index) => ({...unused, id: 97 + index, display_title: "Web production " + mode + " for " + base}));
   const get = key => key.includes("/workflows/") ? {workflow_runs: [...history, unused, prior]} :
-    key.includes("/99/") ? {total_count: 1, jobs: [{name: "deploy-production", conclusion: "skipped"}]} : jobs();
+    key.includes("/99/") ? {total_count: 1, jobs: [{...jobs().jobs[0], run_id: 99, conclusion: "skipped", steps: []}]} : jobs();
   expect(publishedBase(env, get)).toBe(base);
 });
 test("missing job pages or a changed run identity cannot certify a production baseline", () => {
@@ -117,4 +117,36 @@ test("real git history includes earlier unsent changes even when the last commit
     expect(files.map(f => routineFile(f, id => git(["cat-file","blob",id])))).toEqual([false,true]);
     expect(() => changesSince(last,first,git)).toThrow();
   } finally { rmSync(dir, {recursive: true, force: true}); }
+});
+
+test("a cancelled approval without a runner or steps can be skipped", () => {
+  const cancelled = { ...prior, id: 102, event: "workflow_dispatch", conclusion: "cancelled" };
+  const history = key => key.includes("/workflows/") ? { workflow_runs: [cancelled, prior] } : jobs();
+  const stopped = { ...jobs().jobs[0], run_id: 102, conclusion: "cancelled",
+    runner_id: null, runner_name: null, steps: [] };
+  const baseline = job => publishedBase(env, key => key.includes("/102/")
+    ? { total_count: 1, jobs: [job] } : history(key));
+  expect(baseline(stopped)).toBe(base);
+  expect(baseline({ ...stopped, runner_id: 0, runner_name: "" })).toBe(base);
+  expect(baseline({ ...stopped, conclusion: "failure" })).toBe(base);
+  expect(() => baseline({ ...stopped, runner_id: 7 })).toThrow("Incomplete publisher step history");
+  expect(() => baseline({ ...stopped, runner_id: undefined })).toThrow("Incomplete publisher step history");
+  expect(() => baseline({ ...stopped, run_id: 100 })).toThrow("Untrusted publisher job history");
+  expect(() => baseline({ ...stopped, steps: [{ name: backend, status: "completed", conclusion: "cancelled" },
+    { name: high, status: "completed", conclusion: "skipped" },
+    { name: routine, status: "completed", conclusion: "skipped" }] })).toThrow("Partial or unverified");
+});
+
+test("publication history follows full pages and fails closed if history shifts or ends", () => {
+  const plans = Array.from({ length: 100 }, (_, i) => ({ ...prior, id: 300 - i, event: "workflow_dispatch",
+    display_title: "Web production plan for " + base }));
+  const baseline = next => publishedBase(env, key => {
+    if (key.endsWith("&page=1")) return { workflow_runs: plans };
+    if (key.endsWith("&page=2")) return { workflow_runs: next };
+    if (key.includes("/100/")) return jobs();
+    throw Error("Unexpected read " + key);
+  });
+  expect(baseline([prior])).toBe(base);
+  expect(() => baseline([plans.at(-1), prior])).toThrow("changing publication history");
+  expect(() => baseline([])).toThrow("No verified production baseline");
 });

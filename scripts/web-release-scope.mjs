@@ -14,46 +14,67 @@ export function accountIds(json) {
   return ids;
 }
 
-// Only the production workflow may publish after cutover. Ignore requests that
-// demonstrably performed no provider write. A partial write needs reconciliation.
+function publisherBaseline(run, read) {
+  const page = read(`actions/runs/${run.id}/attempts/1/jobs?per_page=100`);
+  if (!Array.isArray(page.jobs) || !page.jobs.length || page.jobs.length !== page.total_count)
+    throw Error("Incomplete publisher job history");
+  const jobs = page.jobs.filter(job => job.name === "deploy-production");
+  if (jobs.length !== 1) throw Error("Unrecognized publisher job history");
+  const [job] = jobs;
+  if (job.head_sha !== run.head_sha || job.run_id !== run.id || job.run_attempt !== 1 ||
+      job.status !== "completed")
+    throw Error("Untrusted publisher job history");
+  if (job.conclusion === "skipped") return null;
+  // A stopped job without a runner assignment or any steps never reached a
+  // publisher. Missing steps on a job that had a runner are ambiguous.
+  if (["cancelled", "failure", "timed_out", "action_required"].includes(job.conclusion) &&
+      [null, 0].includes(job.runner_id) && [null, ""].includes(job.runner_name) &&
+      Array.isArray(job.steps) && job.steps.length === 0) return null;
+  if (!Array.isArray(job.steps)) throw Error("Incomplete publisher step history");
+  const step = name => {
+    const matches = job.steps.filter(s => s.name === name);
+    if (matches.length !== 1 || matches[0].status !== "completed")
+      throw Error("Incomplete publisher step history. Reconcile provider state.");
+    return matches[0].conclusion;
+  };
+  const backend = step("Deploy matching Convex backend");
+  const web = step("Deploy (Vercel)");
+  const routineName = "Publish routine web assets (Vercel)";
+  const legacy = run.event === "push" && !job.steps.some(s => s.name === routineName);
+  const routine = legacy ? "skipped" : step(routineName);
+  if (backend === "skipped" && web === "skipped" && routine === "skipped") return null;
+  const completePublication = (backend === "success" && web === "success" && routine === "skipped") ||
+    (backend === "skipped" && web === "skipped" && routine === "success");
+  if (run.conclusion !== "success" || job.conclusion !== "success" ||
+      !completePublication || step("Smoke tests") !== "success")
+    throw Error("Partial or unverified production publication. Reconcile provider state.");
+  return run.head_sha;
+}
+
+// Walk newest to oldest. Every newer potential publication must be accounted for
+// before an older successful run can certify the live baseline.
 export function publishedBase(env, read) {
-  const result = read("actions/workflows/deploy-production.yml/runs?branch=main&per_page=100");
-  for (const run of result.workflow_runs) {
-    if (String(run.id) === env.GITHUB_RUN_ID) continue;
-    if (run.path !== workflow || run.head_branch !== "main" || !fullSha.test(run.head_sha) ||
-        run.repository?.full_name !== repository || run.head_repository?.full_name !== repository ||
-        !Number.isSafeInteger(run.id) || run.id <= 0) throw Error("Untrusted publication history");
-    if (run.event === "workflow_dispatch" &&
-        ["plan", "rehearse"].some(mode => run.display_title === "Web production " + mode + " for " + run.head_sha)) continue;
-    if (!["push", "workflow_dispatch"].includes(run.event) || run.status !== "completed" || run.run_attempt !== 1)
-      throw Error("Concurrent, repeated or unknown production run. Reconcile publication history.");
-    const page = read(`actions/runs/${run.id}/attempts/1/jobs?per_page=100`);
-    if (!Array.isArray(page.jobs) || !page.jobs.length || page.jobs.length !== page.total_count)
-      throw Error("Incomplete publisher job history");
-    const jobs = page.jobs.filter(job => job.name === "deploy-production");
-    if (jobs.length !== 1) throw Error("Unrecognized publisher job history");
-    const job = jobs[0];
-    if (job.conclusion === "skipped") continue;
-    // Require both step records even when the routine lane skipped Convex.
-    const step = name => {
-      const matches = (job.steps ?? []).filter(s => s.name === name);
-      if (matches.length !== 1 || matches[0].status !== "completed") throw Error("Incomplete publisher step history");
-      return matches[0].conclusion;
-    };
-    const backend = step("Deploy matching Convex backend");
-    const web = step("Deploy (Vercel)");
-    const routine = job.steps.some(s => s.name === "Publish routine web assets (Vercel)")
-      ? step("Publish routine web assets (Vercel)") : "skipped";
-    if (backend === "skipped" && web === "skipped" && routine === "skipped") continue;
-    const completePublication = (backend === "success" && web === "success" && routine === "skipped") ||
-      (backend === "skipped" && web === "skipped" && routine === "success");
-    if (job.head_sha !== run.head_sha || job.run_id !== run.id || job.run_attempt !== 1 ||
-        run.conclusion !== "success" || job.conclusion !== "success" ||
-        !completePublication || step("Smoke tests") !== "success")
-      throw Error("Partial or unverified production publication. Reconcile provider state.");
-    return run.head_sha;
+  const seen = new Set();
+  for (let page = 1; ; page++) {
+    const { workflow_runs: runs } = read(`actions/workflows/deploy-production.yml/runs?branch=main&per_page=100&page=${page}`);
+    if (!Array.isArray(runs) || runs.length > 100) throw Error("Incomplete publication history");
+    for (const run of runs) {
+      if (run.path !== workflow || run.head_branch !== "main" || !fullSha.test(run.head_sha) ||
+          run.repository?.full_name !== repository || run.head_repository?.full_name !== repository ||
+          !Number.isSafeInteger(run.id) || run.id <= 0 || seen.has(run.id))
+        throw Error("Untrusted or changing publication history");
+      seen.add(run.id);
+      if (String(run.id) === env.GITHUB_RUN_ID) continue;
+      if (run.event === "workflow_dispatch" &&
+          ["plan", "rehearse"].some(mode => run.display_title === "Web production " + mode + " for " + run.head_sha)) continue;
+      if (!["push", "workflow_dispatch"].includes(run.event) || run.status !== "completed" || run.run_attempt !== 1)
+        throw Error("Concurrent, repeated or unknown production run. Reconcile publication history.");
+      const base = publisherBaseline(run, read);
+      if (base) return base;
+    }
+    if (runs.length < 100) break;
   }
-  throw Error("No verified production baseline in the latest 100 workflow runs");
+  throw Error("No verified production baseline in available workflow history. Reconcile provider state.");
 }
 
 function normalizePublicCopy(content) {

@@ -217,3 +217,15 @@ test("release class, issuer and publisher remain closed by default", () => {
     expect(step.if).toBe("inputs.risk == 'higher-risk'");
   }
 });
+
+test("publication history matches the workflow title and publisher step names", () => {
+  expect(promotion["run-name"]).toBe("Web production ${{ inputs.mode }} for ${{ inputs.candidate_sha }}");
+  expect(promotion.on.workflow_dispatch.inputs.mode.options).toEqual(["plan", "rehearse", "promote"]);
+  const steps = promotion.jobs["deploy-production"].steps;
+  for (const name of ["Deploy matching Convex backend", "Deploy (Vercel)",
+    "Publish routine web assets (Vercel)", "Smoke tests"]) {
+    expect(steps.filter(step => step.name === name)).toHaveLength(1);
+  }
+  expect(steps.find(step => step.uses?.startsWith("oven-sh/setup-bun@"))?.uses)
+    .toMatch(/^oven-sh\/setup-bun@[0-9a-f]{40}$/);
+});

@@ -1,12 +1,8 @@
-name: iOS Layout Preview
+name: Tally iOS Contrast Audit
 
 on:
-  pull_request:
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-layout.yml"
-      - ".github/workflows/ios-testflight.yml"
-      - ".github/workflows/store-assets.yml"
+  push:
+    branches: [ops/ios-contrast-alpha-267]
 
 permissions:
   contents: read
@@ -19,7 +15,7 @@ jobs:
   ios-layout:
     name: iOS layout (${{ matrix.device }})
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
@@ -27,8 +23,6 @@ jobs:
           - device: "iPhone Duo"
             runtime: com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4
           - device: "iPhone 17"
-            runtime: com.apple.CoreSimulator.SimRuntime.iOS-27-2
-          - device: "iPad Pro 13-inch (M5)"
             runtime: com.apple.CoreSimulator.SimRuntime.iOS-27-2
     defaults:
       run:
@@ -57,29 +51,51 @@ jobs:
         run: |
           mise exec tuist@4.32.0 -- tuist install
           mise exec tuist@4.32.0 -- tuist generate --no-open
-      - name: Test layout and offline logging
+      - name: Build the selection audit tests
+        run: |
+          xcrun simctl bootstatus "$LAYOUT_UDID" -b
+          xcodebuild build-for-testing -workspace Tally.xcworkspace -scheme App \
+            -destination "platform=iOS Simulator,id=$LAYOUT_UDID" -parallel-testing-enabled NO \
+            -derivedDataPath contrast-derived IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO
+      - name: Check all four appearance and contrast combinations
         run: |
           set -o pipefail
-          xcrun simctl bootstatus "$LAYOUT_UDID" -b
-          xcodebuild test -workspace Tally.xcworkspace -scheme App \
+          result=0
+          mkdir -p contrast-results layout-attachments
+          for appearance in light dark; do
+            for contrast in disabled enabled; do
+              xcrun simctl ui "$LAYOUT_UDID" appearance "$appearance"
+              xcrun simctl ui "$LAYOUT_UDID" increase_contrast "$contrast"
+              test "$(xcrun simctl ui "$LAYOUT_UDID" appearance)" = "$appearance"
+              test "$(xcrun simctl ui "$LAYOUT_UDID" increase_contrast)" = "$contrast"
+              echo "Testing $SIMULATOR_NAME $appearance with Increase Contrast $contrast"
+              xcodebuild test-without-building -workspace Tally.xcworkspace -scheme App \
+                -destination "platform=iOS Simulator,id=$LAYOUT_UDID" -parallel-testing-enabled NO \
+                -derivedDataPath contrast-derived \
+                -only-testing:AppUITests/DesignRefreshTests/testSelectionStatesInChallengeAndEntryControls \
+                -resultBundlePath "contrast-results/$appearance-$contrast.xcresult" || result=1
+            done
+          done
+          exit "$result"
+        env:
+          SIMULATOR_NAME: ${{ matrix.device }}
+      - name: Measure resolved selection token contrast
+        if: matrix.device == 'iPhone 17'
+        run: |
+          xcodebuild test -workspace Tally.xcworkspace -scheme TallyDesign \
             -destination "platform=iOS Simulator,id=$LAYOUT_UDID" -parallel-testing-enabled NO \
-            -only-testing:AppUITests/DesignRefreshTests \
-            -only-testing:AppUITests/StoreScreenshotTests \
-            -only-testing:AppUITests/PrivacyChoiceTests \
-            -resultBundlePath layout.xcresult IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO
-      - name: Export screenshots
+            -derivedDataPath contrast-derived IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO
+      - name: Export each mode's screenshots and test summary
         if: always()
         run: |
-          if [ -d layout.xcresult ]; then
-            xcrun xcresulttool export attachments --path layout.xcresult --output-path layout-attachments
-          fi
-      - name: Preserve the XCTest summary on failure
-        if: failure()
-        run: |
-          if [ -d layout.xcresult ]; then
-            mkdir -p layout-attachments
-            xcrun xcresulttool get test-results summary --path layout.xcresult > layout-attachments/test-summary.json
-          fi
+          for result in contrast-results/*.xcresult; do
+            [ -d "$result" ] || continue
+            name=$(basename "$result" .xcresult)
+            folder="layout-attachments/$name"
+            mkdir -p "$folder"
+            xcrun xcresulttool export attachments --path "$result" --output-path "$folder"
+            xcrun xcresulttool get test-results summary --path "$result" > "$folder/test-summary.json"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:

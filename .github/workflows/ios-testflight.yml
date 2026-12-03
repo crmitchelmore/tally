@@ -1,8 +1,6 @@
 name: iOS TestFlight Release
 
 on:
-  push:
-    tags: ['ios-v*']
   workflow_dispatch:
     inputs:
       version:
@@ -27,7 +25,8 @@ env:
 
 jobs:
   build-and-upload:
-    name: Build & Upload to TestFlight
+    name: Build & Upload to Internal TestFlight
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ops/ios-contrast-alpha-267'
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -366,6 +365,8 @@ jobs:
               <false/>
               <key>destination</key>
               <string>export</string>
+              <key>testFlightInternalTestingOnly</key>
+              <true/>
               <key>signingStyle</key>
               <string>manual</string>
               <key>signingCertificate</key>
@@ -449,7 +450,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -513,29 +514,17 @@ jobs:
               .map(id => id.trim())
               .filter(Boolean);
             
+            const response = await fetch(`https://api.appstoreconnect.apple.com/v1/builds/${encodeURIComponent(buildId)}`, {
+              headers: { Authorization: `Bearer ${jwt()}` },
+            });
+            if (!response.ok) throw Error(`Apple build audience lookup failed: HTTP ${response.status}`);
+            const { data } = await response.json();
+            if (data?.id !== buildId || data.attributes?.buildAudienceType !== 'INTERNAL_ONLY') {
+              throw Error('Apple did not confirm the exact build is internal only');
+            }
+            core.info('Apple confirmed the processed build audience is INTERNAL_ONLY.');
+
             const { configureTestFlight } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/distribute-testflight.mjs`);
-            const result = await configureTestFlight({ token: jwt, buildId, groupIds: betaGroupIds });
+            const result = await configureTestFlight({ token: jwt, buildId, groupIds: betaGroupIds, internalOnly: true });
             core.info(`Verified access for ${result.groups} TestFlight group(s). Beta review: ${result.betaReview}.`);
             await core.summary.addRaw(`Build ${buildId} processed. Group access verified; beta review ${result.betaReview}.`).write();
-
-      - name: Create GitHub Release
-        if: success()
-        continue-on-error: true
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const version = '${{ needs.build-and-upload.outputs.version }}';
-            const buildNumber = '${{ needs.build-and-upload.outputs.build_number }}';
-            const releaseNotes = `${{ needs.build-and-upload.outputs.release_notes }}`;
-            
-            await github.rest.repos.createRelease({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              tag_name: `ios-v${version}-${buildNumber}`,
-              name: `iOS v${version} (${buildNumber})`,
-              body: `## iOS TestFlight Release\n\n${releaseNotes}\n\n**Version:** ${version}\n**Build:** ${buildNumber}`,
-              draft: false,
-              prerelease: true
-            });
-            
-            core.info(`📦 Created release ios-v${version}-${buildNumber}`);

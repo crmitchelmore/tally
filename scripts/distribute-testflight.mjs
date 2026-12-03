@@ -2,7 +2,7 @@
 // Automatic internal distribution attaches the build a few minutes after processing,
 // so internal groups are re-checked before reporting failure.
 export async function configureTestFlight({
-  token, buildId, groupIds, fetchImpl = fetch,
+  token, buildId, groupIds, fetchImpl = fetch, internalOnly = false,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), internalWaitMs = 15 * 60 * 1000, pollMs = 30 * 1000,
 }) {
   const origin = 'https://api.appstoreconnect.apple.com';
@@ -22,6 +22,9 @@ export async function configureTestFlight({
   const groups = [];
   for (const groupId of [...new Set(groupIds)]) {
     const group = (await request(`/v1/betaGroups/${encodeURIComponent(groupId)}`)).data;
+    if (internalOnly && group.attributes.isInternalGroup !== true) {
+      throw new Error('The configured TestFlight group is not internal');
+    }
     const groupHasBuild = async () => {
       for (let next = `/v1/betaGroups/${encodeURIComponent(groupId)}/relationships/builds?limit=200`; next;) {
         const page = await request(next);

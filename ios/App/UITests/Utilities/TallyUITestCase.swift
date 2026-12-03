@@ -1,4 +1,7 @@
 import CoreGraphics
+import CoreImage
+import ImageIO
+import UIKit
 import XCTest
 
 /// Base class for all UI tests with common setup and utilities
@@ -118,14 +121,13 @@ class TallyUITestCase: XCTestCase {
                 "\(CGFloat($0.width) / placeholderFrame.width)x\(CGFloat($0.height) / placeholderFrame.height)"
             } ?? "unavailable"
             let observation: String
-            if image.imageOrientation != .up {
-                observation = "image orientation rejected before cropping"
-            } else if let pixels {
-                let result = Self.inspectCountPlaceholder(in: pixels, fieldSize: placeholderFrame.size)
+            if let pixels, let orientation = Self.pixelOrientation(for: image.imageOrientation),
+               let displayedPixels = Self.displayedCountImage(pixels, orientation: orientation) {
+                let result = Self.inspectCountPlaceholder(in: displayedPixels, fieldSize: placeholderFrame.size)
                 visiblePlaceholder = result.visible
-                observation = result.metrics
+                observation = "Displayed raster: \(displayedPixels.width)x\(displayedPixels.height); \(result.metrics)"
             } else {
-                observation = "image has no readable CGImage"
+                observation = "could not read pixels in displayed orientation"
             }
             if !visiblePlaceholder {
                 XCTContext.runActivity(named: "Rejected post-Delete count image") { activity in
@@ -161,6 +163,27 @@ class TallyUITestCase: XCTestCase {
                 return
             }
         }
+    }
+
+    private static func pixelOrientation(for orientation: UIImage.Orientation) -> CGImagePropertyOrientation? {
+        switch orientation {
+        case .up: return .up
+        case .down: return .down
+        case .left: return .left
+        case .right: return .right
+        case .upMirrored: return .upMirrored
+        case .downMirrored: return .downMirrored
+        case .leftMirrored: return .leftMirrored
+        case .rightMirrored: return .rightMirrored
+        @unknown default: return nil
+        }
+    }
+
+    private static func displayedCountImage(_ image: CGImage, orientation: CGImagePropertyOrientation) -> CGImage? {
+        guard orientation != .up else { return image }
+        // Keep the raster's native resolution, including the screenshot's point rounding.
+        let displayed = CIImage(cgImage: image).oriented(orientation)
+        return CIContext().createCGImage(displayed, from: displayed.extent)
     }
 
     private static func inspectCountPlaceholder(in image: CGImage, fieldSize: CGSize)

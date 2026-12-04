@@ -335,7 +335,7 @@ jobs:
             CODE_SIGN_IDENTITY="Apple Distribution"
 
       - name: Verify archived iOS SDK
-        uses: crmitchelmore/app-ci/actions/verify-ios-sdk@de84525fcece8403cb4e2bc8a22e9d51f17c9f30 # v1.2.0
+        uses: crmitchelmore/app-ci/actions/verify-ios-sdk@406d5464b4a9e32c2d845c0311a75d6bfb9b2914 # v1.2.1
         with:
           archive: ${{ runner.temp }}/App.xcarchive
           minimum-major: '27'
@@ -457,7 +457,7 @@ jobs:
         run: node --test scripts/distribute-testflight.test.mjs
 
       - name: Wait for App Store Connect processing
-        uses: crmitchelmore/app-ci/actions/wait-for-ios-build@de84525fcece8403cb4e2bc8a22e9d51f17c9f30 # v1.2.0
+        uses: crmitchelmore/app-ci/actions/wait-for-ios-build@406d5464b4a9e32c2d845c0311a75d6bfb9b2914 # v1.2.1
         id: poll
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}

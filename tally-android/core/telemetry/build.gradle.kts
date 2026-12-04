@@ -38,7 +38,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     // PostHog analytics
-    implementation("com.posthog:posthog-android:3.76.2")
+    implementation("com.posthog:posthog-android:4.2.2")
 
     implementation("io.sentry:sentry-android:8.65.1")
 

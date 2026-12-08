@@ -31,7 +31,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return jsonOk({ success: true, entry });
     } catch (err) {
       if (err instanceof Error) {
-        if (err.message.includes("Access denied")) {
+        if (err.message.includes("Access denied") || err.message.includes("Not authorized")) {
           return jsonForbidden("Access denied");
         }
         if (err.message.includes("not found")) {

@@ -6,6 +6,7 @@
 import { captureEvent } from "@/lib/telemetry";
 import { requireAuth, isAuthError } from "../../_lib/auth";
 import { rejectCrossOrigin } from "../../_lib/origin";
+import { ownsRecord } from "../../_lib/ownership";
 import { getEntryById, updateEntry, deleteEntry } from "../../_lib/store";
 import {
   jsonOk,
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     // Only owner can view entries
-    if (entry.userId !== authResult.userId) {
+    if (!(await ownsRecord(authResult.userId, entry.userId))) {
       return jsonForbidden("Access denied");
     }
 
@@ -62,7 +63,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
 
     // Only owner can update
-    if (entry.userId !== authResult.userId) {
+    if (!(await ownsRecord(authResult.userId, entry.userId))) {
       return jsonForbidden("Access denied");
     }
 
@@ -107,7 +108,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     }
 
     // Only owner can delete
-    if (entry.userId !== authResult.userId) {
+    if (!(await ownsRecord(authResult.userId, entry.userId))) {
       return jsonForbidden("Access denied");
     }
 

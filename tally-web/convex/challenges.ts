@@ -1,4 +1,4 @@
-import { requireOwner, requireChallengeOwner } from "./access";
+import { listAccountOwnerIds, requireOwner, requireChallengeOwner } from "./access";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
@@ -36,11 +36,10 @@ export function toApiFormat(challenge: Doc<"challenges">) {
 export const listByUser = query({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    await requireOwner(ctx, args.userId);
-    const challenges = await ctx.db
-      .query("challenges")
-      .withIndex("by_user_id", (q) => q.eq("userId", args.userId))
-      .collect();
+    const ownerIds = await listAccountOwnerIds(ctx, args.userId);
+    const groups = await Promise.all(ownerIds.map(userId => ctx.db.query("challenges")
+      .withIndex("by_user_id", q => q.eq("userId", userId)).collect()));
+    const challenges = groups.flat().sort((a, b) => a._creationTime - b._creationTime);
     return challenges.filter(isNotDeleted).map(toApiFormat);
   },
 });
@@ -51,14 +50,11 @@ export const listByUser = query({
 export const listActive = query({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    await requireOwner(ctx, args.userId);
+    const ownerIds = await listAccountOwnerIds(ctx, args.userId);
     const now = new Date().toISOString().split("T")[0];
-    const challenges = await ctx.db
-      .query("challenges")
-      .withIndex("by_user_archived", (q) =>
-        q.eq("userId", args.userId).eq("isArchived", false)
-      )
-      .collect();
+    const groups = await Promise.all(ownerIds.map(userId => ctx.db.query("challenges")
+      .withIndex("by_user_archived", q => q.eq("userId", userId).eq("isArchived", false)).collect()));
+    const challenges = groups.flat().sort((a, b) => a._creationTime - b._creationTime);
     
     // Filter by end date and exclude soft-deleted
     return challenges
@@ -242,13 +238,7 @@ export const restore = mutation({
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx, args.userId);
-    const challenge = await ctx.db.get(args.id);
-    if (!challenge) throw new Error("Challenge not found");
-    
-    // Validate ownership before any mutation
-    if (challenge.userId !== args.userId) {
-      throw new Error("Access denied: not owner");
-    }
+    const challenge = await requireChallengeOwner(ctx, args.id);
     
     const challengeDeletedAt = challenge.deletedAt;
     if (!challengeDeletedAt) {

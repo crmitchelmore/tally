@@ -1,7 +1,12 @@
-import { requireOwner, requireUserOwner } from "./access";
+import { listAccountOwnerIds, requireOwner, requireUserOwner } from "./access";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
+
+export const accountOwnerIds = query({
+  args: { subject: v.string() },
+  handler: (ctx, { subject }) => listAccountOwnerIds(ctx, subject),
+});
 
 // Helper to check if a record is not soft-deleted
 function isNotDeleted<T extends { deletedAt?: number }>(doc: T): boolean {

@@ -80,7 +80,7 @@ jobs:
             "${SENTRY_BUILD_ARGS[@]}"
       - name: Smoke tests
         env:
-          VERCEL_PROD_URL: ${{ secrets.VERCEL_PROD_URL }}
+          VERCEL_PROD_URL: https://tally-web-nine.vercel.app
         run: |
           echo "::group::Homepage loads"
           curl -fsSL --max-time 30 "$VERCEL_PROD_URL" >/dev/null

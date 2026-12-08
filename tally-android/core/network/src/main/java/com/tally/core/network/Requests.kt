@@ -1,5 +1,7 @@
 package com.tally.core.network
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /**
@@ -42,7 +44,10 @@ data class CreateEntryRequest(
     val count: Int,
     val sets: List<Int>? = null,
     val note: String? = null,
-    val feeling: Feeling? = null
+    val feeling: Feeling? = null,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val externalEventId: String? = null
 )
 
 @Serializable

@@ -131,7 +131,7 @@ class EntryRepository(
         for (change in pendingChanges) {
             when (change) {
                 is EntryPendingChange.Create -> {
-                    val result = apiClient.createEntry(change.request.toApiRequest())
+                    val result = apiClient.createEntry(change.request.toApiRequest(change.entryId))
                     when (result) {
                         is ApiResult.Success -> {
                             // Replace temp entry with server entry
@@ -141,7 +141,7 @@ class EntryRepository(
                         }
                         is ApiResult.Failure -> {
                             // Check if recoverable
-                            if (!result.error.isRecoverable) {
+                            if (!result.error.isRecoverable && !result.error.requiresReauth) {
                                 localStore.removePendingChange(change.entryId)
                             }
                             // Keep recoverable errors in queue for retry

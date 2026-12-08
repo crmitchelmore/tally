@@ -40,11 +40,13 @@ data class SerializableCreateEntryRequest(
     val note: String? = null,
     val feeling: String? = null
 ) {
-    fun toApiRequest(): CreateEntryRequest {
+    fun toApiRequest(entryId: String): CreateEntryRequest {
         return CreateEntryRequest(
             challengeId = challengeId,
             date = date,
             count = count,
+            sets = sets,
+            externalEventId = entryId,
             note = note,
             feeling = feeling?.let { 
                 com.tally.core.network.Feeling.valueOf(it.uppercase()) 

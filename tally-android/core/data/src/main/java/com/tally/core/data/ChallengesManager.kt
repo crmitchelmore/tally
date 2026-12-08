@@ -365,7 +365,7 @@ class ChallengesManager(
         for (change in pendingChanges) {
             when (change) {
                 is EntryPendingChange.Create -> {
-                    val result = apiClient.createEntry(change.request.toApiRequest())
+                    val result = apiClient.createEntry(change.request.toApiRequest(change.entryId))
                     when (result) {
                         is ApiResult.Success -> {
                             // Replace temp entry with server entry
@@ -374,7 +374,7 @@ class ChallengesManager(
                             entryStore.removePendingChange(change.entryId)
                         }
                         is ApiResult.Failure -> {
-                            if (!result.error.isRecoverable) {
+                            if (!result.error.isRecoverable && !result.error.requiresReauth) {
                                 entryStore.removePendingChange(change.entryId)
                             }
                         }

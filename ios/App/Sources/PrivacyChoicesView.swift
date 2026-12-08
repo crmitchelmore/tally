@@ -23,7 +23,7 @@ struct PrivacyChoicesView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    Link("Read the privacy policy", destination: URL(string: "https://tally-tracker.app/privacy")!)
+                    Link("Read the privacy policy", destination: URL(string: "https://tally-tracker.thinkplay.chatgpt.site/privacy")!)
                     Text("No advertising or tracking across other apps. These choices control optional telemetry from this device; essential account, sync and security processing still works.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }

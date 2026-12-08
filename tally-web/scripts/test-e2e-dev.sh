@@ -28,6 +28,6 @@ echo "🧪 Running E2E tests against dev..."
 CONVEX_DEPLOYMENT="$CONVEX_DEPLOYMENT_DEV" \
 CLERK_SECRET_KEY="$CLERK_SECRET_KEY_DEV" \
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY_DEV" \
-TEST_USER_EMAIL="${TEST_USER_EMAIL:-test@tally-tracker.app}" \
-TEST_USER_PASSWORD="${TEST_USER_PASSWORD:-Sword%ip4}" \
+TEST_USER_EMAIL="${TEST_USER_EMAIL:?Set a synthetic dev account email}" \
+TEST_USER_PASSWORD="${TEST_USER_PASSWORD:?Set the synthetic dev account password}" \
 bun run test:e2e --grep @authenticated

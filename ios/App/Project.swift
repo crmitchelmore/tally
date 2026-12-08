@@ -3,7 +3,7 @@ import ProjectDescription
 // Default Clerk publishable key (safe to embed - it's public)
 // This is the prod Clerk instance (clerk.tally-tracker.app)
 let defaultClerkKey = "pk_live_Y2xlcmsudGFsbHktdHJhY2tlci5hcHAk"
-let defaultApiUrl = "https://tally-tracker.app"
+let defaultApiUrl = "https://tally-web-nine.vercel.app"
 let defaultSentryDsn = "https://74de5bd0151ef653cad5cae3070d4af0@o4510682832240640.ingest.de.sentry.io/4510687285805136"
 
 // App Group for widget data sharing

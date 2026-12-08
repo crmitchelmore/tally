@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: 'Production URL to test'
+        description: 'Production API origin to test'
         required: false
-        default: 'https://tally-tracker.app'
+        default: 'https://tally-web-nine.vercel.app'
+      website_url:
+        description: 'Public website to test'
+        required: false
+        default: 'https://tally-tracker.thinkplay.chatgpt.site'
   schedule:
     # Run every 6 hours to catch issues
     - cron: '0 */6 * * *'
@@ -16,14 +20,15 @@ jobs:
     name: Production Smoke Tests
     runs-on: ubuntu-latest
     env:
-      PROD_URL: ${{ github.event.inputs.url || 'https://tally-tracker.app' }}
+      WEBSITE_URL: ${{ inputs.website_url || 'https://tally-tracker.thinkplay.chatgpt.site' }}
+      PROD_URL: ${{ github.event.inputs.url || 'https://tally-web-nine.vercel.app' }}
     steps:
       - name: Health check
         run: |
           echo "Testing: $PROD_URL"
           
           echo "::group::Homepage loads"
-          HTTP_CODE=$(curl -sL -o /dev/null -w "%{http_code}" --max-time 30 "$PROD_URL")
+          HTTP_CODE=$(curl -sL -o /dev/null -w "%{http_code}" --max-time 30 "$WEBSITE_URL")
           if [ "$HTTP_CODE" = "200" ]; then
             echo "✅ Homepage returns 200"
           else
@@ -49,17 +54,12 @@ jobs:
           echo "::endgroup::"
           
           echo "::group::API auth check"
-          HTTP_CODE=$(curl -sL -o /dev/null -w "%{http_code}" -X POST "$PROD_URL/api/v1/challenges" \
-            -H "Content-Type: application/json" \
-            -d '{"name":"smoke-test"}')
-          if [ "$HTTP_CODE" = "401" ]; then
-            echo "✅ API returns 401 for unauthenticated requests"
-          elif [ "$HTTP_CODE" -ge 500 ]; then
-            echo "❌ API returns $HTTP_CODE (server error)"
+          HTTP_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 30 "$PROD_URL/api/v1/challenges")
+          if [ "$HTTP_CODE" != "401" ]; then
+            echo "Expected HTTP 401 for the signed-out API request, got $HTTP_CODE"
             exit 1
-          else
-            echo "⚠️ API returns $HTTP_CODE"
           fi
+          echo "API requires authentication"
           echo "::endgroup::"
 
       - name: Report status

@@ -137,8 +137,8 @@ export default function SettingsPage() {
           <p>Tally - Track what matters</p>
           <p>Version 1.0.0</p>
           <div className="flex gap-4 pt-2">
-            <a href="https://tally-tracker.app" className="text-accent hover:underline">Website</a>
-            <a href="mailto:support@tally-tracker.app" className="text-accent hover:underline">Support</a>
+            <a href="https://tally-tracker.thinkplay.chatgpt.site" className="text-accent hover:underline">Website</a>
+            <a href="https://tally-tracker.thinkplay.chatgpt.site/support" className="text-accent hover:underline">Support</a>
           </div>
         </div>
       </section>

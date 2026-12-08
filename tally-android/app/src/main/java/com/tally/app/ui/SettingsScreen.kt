@@ -220,10 +220,10 @@ fun SettingsScreen(
         
         TextButton(onClick = { showPrivacy = true }) { Text("Analytics & crash reports") }
         val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-        TextButton(onClick = { uriHandler.openUri("https://tally-tracker.app/privacy") }) { Text("Privacy policy") }
-        TextButton(onClick = { uriHandler.openUri("https://tally-tracker.app/support") }) { Text("Support") }
+        TextButton(onClick = { uriHandler.openUri("https://tally-tracker.thinkplay.chatgpt.site/privacy") }) { Text("Privacy policy") }
+        TextButton(onClick = { uriHandler.openUri("https://tally-tracker.thinkplay.chatgpt.site/support") }) { Text("Support") }
 
-        TextButton(onClick = { uriHandler.openUri("https://tally-tracker.app/delete-account") }) { Text("Delete your account") }
+        TextButton(onClick = { uriHandler.openUri("https://tally-tracker.thinkplay.chatgpt.site/delete-account") }) { Text("Delete your account") }
 
         // Appearance section
         Text(

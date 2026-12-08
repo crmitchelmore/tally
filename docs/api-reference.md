@@ -4,7 +4,7 @@
 
 ## Base URL
 ```
-Production: https://tally-tracker.app/api/v1
+Production: https://tally-web-nine.vercel.app/api/v1
 ```
 
 ## Authentication

@@ -31,7 +31,7 @@ public enum Configuration {
             #endif
             return url
         }
-        let url = ProcessInfo.processInfo.environment["API_BASE_URL"] ?? "https://tally-tracker.app"
+        let url = ProcessInfo.processInfo.environment["API_BASE_URL"] ?? "https://tally-web-nine.vercel.app"
         #if DEBUG
         print("[Configuration] API URL (env/default): \(url)")
         #endif

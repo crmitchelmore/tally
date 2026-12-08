@@ -2,6 +2,7 @@
  * GET /api/v1/challenges/[id]/stats - Get challenge stats
  */
 import { requireAuth, isAuthError } from "../../../_lib/auth";
+import { ownsRecord } from "../../../_lib/ownership";
 import { getChallengeById, calculateChallengeStats } from "../../../_lib/store";
 import {
   jsonOk,
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     // Check ownership or public access
-    if (challenge.userId !== authResult.userId && !challenge.isPublic) {
+    if (!challenge.isPublic && !(await ownsRecord(authResult.userId, challenge.userId))) {
       return jsonForbidden("Access denied");
     }
 

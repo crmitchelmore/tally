@@ -6,6 +6,7 @@
 import { captureEvent } from "@/lib/telemetry";
 import { requireAuth, isAuthError } from "../../_lib/auth";
 import { rejectCrossOrigin } from "../../_lib/origin";
+import { ownsRecord } from "../../_lib/ownership";
 import {
   getChallengeById,
   updateChallenge,
@@ -38,7 +39,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     // Check ownership or public access
-    if (challenge.userId !== authResult.userId && !challenge.isPublic) {
+    if (!challenge.isPublic && !(await ownsRecord(authResult.userId, challenge.userId))) {
       return jsonForbidden("Access denied");
     }
 
@@ -66,7 +67,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
 
     // Only owner can update
-    if (challenge.userId !== authResult.userId) {
+    if (!(await ownsRecord(authResult.userId, challenge.userId))) {
       return jsonForbidden("Access denied");
     }
 
@@ -115,7 +116,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     }
 
     // Only owner can delete
-    if (challenge.userId !== authResult.userId) {
+    if (!(await ownsRecord(authResult.userId, challenge.userId))) {
       return jsonForbidden("Access denied");
     }
 

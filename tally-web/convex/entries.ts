@@ -1,4 +1,4 @@
-import { requireOwner, requireChallengeOwner, requireEntryOwner } from "./access";
+import { listAccountOwnerIds, requireOwner, requireChallengeOwner, requireEntryOwner } from "./access";
 import { v, ConvexError } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
@@ -50,16 +50,15 @@ export const listByChallenge = query({
 export const listByUser = query({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
-    await requireOwner(ctx, args.userId);
-    const entries = await ctx.db
-      .query("entries")
-      .withIndex("by_user_id", (q) => q.eq("userId", args.userId))
-      .collect();
+    const ownerIds = await listAccountOwnerIds(ctx, args.userId);
+    const groups = await Promise.all(ownerIds.map(userId => ctx.db.query("entries")
+      .withIndex("by_user_id", q => q.eq("userId", userId)).collect()));
+    const entries = groups.flat();
     
     // Sort by date descending, excluding soft-deleted
     return entries
       .filter(isNotDeleted)
-      .sort((a, b) => b.date.localeCompare(a.date))
+      .sort((a, b) => b.date.localeCompare(a.date) || a._creationTime - b._creationTime)
       .map(toApiFormat);
   },
 });
@@ -181,13 +180,7 @@ export const restore = mutation({
   },
   handler: async (ctx, args) => {
     await requireEntryOwner(ctx, args.id);
-    const entry = await ctx.db.get(args.id);
-    if (!entry) throw new Error("Entry not found");
-    
-    // Validate ownership before any mutation
-    if (entry.userId !== args.userId) {
-      throw new Error("Access denied: not owner");
-    }
+    await requireOwner(ctx, args.userId);
     
     await ctx.db.patch(args.id, { 
       deletedAt: undefined,

@@ -12,6 +12,16 @@ export async function requireOwner(ctx: QueryCtx, ownerId: string): Promise<stri
   return identity.subject;
 }
 
+/** Account-home queries include legacy rows linked to the verified subject. */
+export async function listAccountOwnerIds(ctx: QueryCtx, requestedId: string): Promise<string[]> {
+  const subject = await requireOwner(ctx, requestedId);
+  if (requestedId !== subject) return [requestedId];
+  const rows = await ctx.db.query("users")
+    .withIndex("by_clerk_id", q => q.eq("clerkId", subject)).collect();
+  const liveRowIds = rows.filter(row => row.deletedAt === undefined).map(row => String(row._id));
+  return [...new Set([subject, ...liveRowIds])];
+}
+
 export async function requireChallengeOwner(ctx: QueryCtx, challengeId: string): Promise<Doc<"challenges">> {
   const id = ctx.db.normalizeId("challenges", challengeId);
   const challenge = id ? await ctx.db.get(id) : null;

@@ -4,6 +4,7 @@
  */
 import { requireAuth, isAuthError } from "../_lib/auth";
 import { rejectCrossOrigin } from "../_lib/origin";
+import { ownsRecord } from "../_lib/ownership";
 import {
   getEntriesByChallenge,
   getEntriesByUser,
@@ -62,7 +63,7 @@ export async function GET(request: NextRequest) {
         if (!challenge) {
           return jsonNotFound("Challenge not found");
         }
-        if (challenge.userId !== authResult.userId && !challenge.isPublic) {
+        if (!challenge.isPublic && !(await ownsRecord(authResult.userId, challenge.userId))) {
           return jsonForbidden("Access denied");
         }
         entries = await getEntriesByChallenge(challengeId);
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
       if (!challenge) {
         return jsonNotFound("Challenge not found");
       }
-      if (challenge.userId !== authResult.userId) {
+      if (!(await ownsRecord(authResult.userId, challenge.userId))) {
         return jsonForbidden("Cannot add entries to challenges you don't own");
       }
 

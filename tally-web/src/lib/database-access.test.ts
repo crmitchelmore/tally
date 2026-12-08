@@ -62,6 +62,28 @@ describe("database authorization", () => {
     expect(await alice.query(api.entries.get, {id: entry.id})).toMatchObject({count: 6});
   });
 
+  it("lists and restores original records under both of the signed-in account's owner IDs", async () => {
+    const {alice, bob, user, challenge, entry} = await fixture();
+    const legacy = await alice.mutation(api.challenges.create, {...goal, userId: user.id, endDate: "2099-12-31"});
+    const oldEntry = await alice.mutation(api.entries.create, {
+      userId: user.id, challengeId: legacy.id, date: "2026-09-08", count: 2,
+    });
+    const args = {userId: "alice"};
+    expect((await alice.query(api.challenges.listByUser, args)).map(row => row.id)).toEqual([challenge.id, legacy.id]);
+    expect((await alice.query(api.challenges.listActive, args)).map(row => row.id)).toContain(legacy.id);
+    expect((await alice.query(api.entries.listByUser, args)).map(row => row.id)).toEqual([entry.id, oldEntry.id]);
+    expect((await alice.query(api.challenges.listByUser, {userId: user.id})).map(row => row.id)).toEqual([legacy.id]);
+    expect(await bob.query(api.users.accountOwnerIds, {subject: "bob"})).toEqual(["bob"]);
+    await expect(bob.query(api.users.accountOwnerIds, {subject: user.id})).rejects.toThrow("Not authorized");
+    await expect(bob.mutation(api.challenges.restore, {id: legacy.id, userId: "bob"})).rejects.toThrow("Not authorized");
+
+    await alice.mutation(api.entries.remove, {id: oldEntry.id});
+    expect(await alice.mutation(api.entries.restore, {id: oldEntry.id, userId: "alice"})).toMatchObject({id: oldEntry.id});
+    await alice.mutation(api.challenges.remove, {id: legacy.id});
+    expect((await alice.query(api.challenges.listByUser, args)).map(row => row.id)).toEqual([challenge.id]);
+    expect(await alice.mutation(api.challenges.restore, {id: legacy.id, userId: "alice"})).toMatchObject({id: legacy.id});
+  });
+
   it("keeps new and legacy public goals private and disables follows", async () => {
     const {t, alice, challenge} = await fixture();
     await t.run(ctx => ctx.db.patch(challenge.id, {isPublic: true}));

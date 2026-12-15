@@ -11,10 +11,15 @@ final class GuestWorkspaceTests: XCTestCase {
         let accountA = TallyWorkspace.account("user_a")
         let accountB = TallyWorkspace.account("user_b")
         let accountStore = LocalChallengeStore(defaults: defaults, keyPrefix: accountA.keyPrefix)
+        let accountEntry = Entry(id: "a1", userId: "user_a", challengeId: "private",
+                                 date: "2026-01-01", count: 2, note: "Account-only",
+                                 createdAt: "2026-01-01", updatedAt: "2026-01-01")
+        LocalEntryStore(defaults: defaults, keyPrefix: accountA.keyPrefix).upsertEntry(accountEntry)
         accountStore.addPendingChange(.delete(id: "account-only"))
 
         let guest = ChallengesManager(workspace: .guest, defaults: defaults)
         XCTAssertNil(guest.apiClient)
+        XCTAssertTrue(guest.allEntries.isEmpty)
         await guest.createChallenge(name: "Pages", target: 20, timeframeType: .year,
                                     startDate: .now, endDate: .now)
         let id = try XCTUnwrap(guest.challenges.first?.id)
@@ -36,7 +41,7 @@ final class GuestWorkspaceTests: XCTestCase {
             let manager = ChallengesManager(workspace: account, defaults: defaults)
             XCTAssertNotNil(manager.apiClient)
             XCTAssertTrue(manager.challenges.isEmpty)
-            XCTAssertTrue(manager.allEntries.isEmpty)
+            XCTAssertEqual(manager.allEntries, account == accountA ? [accountEntry] : [])
         }
         reopened.clearLocalData()
         XCTAssertEqual(accountStore.loadPendingChanges(), [.delete(id: "account-only")])
@@ -55,6 +60,38 @@ final class GuestWorkspaceTests: XCTestCase {
             XCTAssertEqual(store.loadPendingChanges().count, expected)
         }
         XCTAssertEqual(legacy.loadPendingChanges().count, 1)
+    }
+
+    func testExistingOfflineHistorySurvivesUpgradeWithoutItsOldSyncQueue() throws {
+        let suite = "offline-upgrade.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "tally.offlineMode")
+        let legacy = LocalEntryStore(defaults: defaults)
+        let entry = Entry(id: "local", userId: "", challengeId: "journal", date: "2026-01-01",
+                          count: 3, note: "Local history", createdAt: "", updatedAt: "")
+        legacy.upsertEntry(entry)
+        legacy.addPendingChange(.delete(id: "old-queue"))
+        LegacyWorkspace.preserve(defaults: defaults, cachedAccountID: nil)
+        let guest = LocalEntryStore(defaults: defaults, keyPrefix: TallyWorkspace.guest.keyPrefix)
+        XCTAssertEqual(guest.loadEntries(), [entry])
+        XCTAssertTrue(guest.loadPendingChanges().isEmpty)
+        LegacyWorkspace.preserve(defaults: defaults, cachedAccountID: "user_a")
+        XCTAssertTrue(LocalEntryStore(defaults: defaults, keyPrefix: TallyWorkspace.account("user_a").keyPrefix).loadEntries().isEmpty)
+    }
+
+    func testMixedLegacyOwnershipStaysOutOfBothWorkspaces() throws {
+        let suite = "mixed-upgrade.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let legacy = LocalEntryStore(defaults: defaults)
+        legacy.upsertEntry(Entry(id: "old", userId: "user_a", challengeId: "private",
+                                 date: "2026-01-01", count: 2, createdAt: "", updatedAt: ""))
+        LegacyWorkspace.preserve(defaults: defaults, cachedAccountID: "user_b")
+        for workspace in [TallyWorkspace.account("user_b"), .guest] {
+            XCTAssertTrue(LocalEntryStore(defaults: defaults, keyPrefix: workspace.keyPrefix).loadEntries().isEmpty)
+        }
+        XCTAssertEqual(legacy.loadEntries().first?.id, "old")
     }
 
     func testAccountClientUsesOnlyItsOwnSession() async throws {

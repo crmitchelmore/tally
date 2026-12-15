@@ -3,7 +3,6 @@ import TallyDesign
 import TallyFeatureAuth
 import TallyFeatureChallenges
 import TallyCore
-import ClerkKit
 import Sentry
 
 /// Appearance mode preference
@@ -47,8 +46,6 @@ struct TallyApp: App {
         LegacyWorkspace.preserve(cachedAccountID: KeychainService.subject(of: KeychainService.shared.retrieveToken()))
         Analytics.configure()
         Diagnostics.applyPrivacyChoice()
-        // Clerk 1.x requires configure() before Clerk.shared is read (environment injection below).
-        Clerk.configure(publishableKey: Configuration.clerkPublishableKey)
 
         // Register background refresh tasks on app launch
         BackgroundRefreshManager.shared.registerBackgroundTasks()
@@ -85,7 +82,6 @@ struct TallyApp: App {
                     WidgetDataSyncService.shared.clearWidgetData()
                 }
             }
-            .environment(Clerk.shared)
             .environmentObject(appSettings)
             .preferredColorScheme(appSettings.appearanceMode.colorScheme)
 

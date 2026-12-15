@@ -6,7 +6,6 @@ import ClerkKit
 /// Root view that switches between signed-in and signed-out states
 public struct AuthRootView<SignedInContent: View, SignedOutContent: View>: View {
     @Bindable private var authManager = AuthManager.shared
-    @Environment(Clerk.self) private var clerk
     
     private let signedInContent: (TallyWorkspace) -> SignedInContent
     private let signedOutContent: () -> SignedOutContent
@@ -31,7 +30,7 @@ public struct AuthRootView<SignedInContent: View, SignedOutContent: View>: View 
         .task {
             await authManager.configure()
         }
-        .onChange(of: clerk.user) { _, _ in
+        .onChange(of: authManager.clerk?.user) { _, _ in
             Task {
                 await authManager.updateAuthState()
             }

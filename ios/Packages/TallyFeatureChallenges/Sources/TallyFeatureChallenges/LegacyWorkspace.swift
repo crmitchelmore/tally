@@ -8,16 +8,16 @@ public enum LegacyWorkspace {
         let marker = "tally.didScopeLocalStores"
         guard !defaults.bool(forKey: marker) else { return }
         let suffixes = ["challenges.data", "challenges.stats", "entries.data", "dashboard.config"]
+        let challenges = LocalChallengeStore(defaults: defaults).loadChallenges()
+        let entries = LocalEntryStore(defaults: defaults).loadEntries()
+        let owners = Set(challenges.map(\.userId) + entries.map(\.userId)).subtracting([""])
         if defaults.bool(forKey: "tally.offlineMode") {
-            let challenges = LocalChallengeStore(defaults: defaults).loadChallenges()
-            let entries = LocalEntryStore(defaults: defaults).loadEntries()
             // Never expose an account's cached records in guest mode. Keep the
             // original bytes untouched when a legacy cache has ambiguous owners.
-            if cachedAccountID == nil, challenges.allSatisfy({ $0.userId.isEmpty }),
-               entries.allSatisfy({ $0.userId.isEmpty }) {
+            if cachedAccountID == nil, owners.isEmpty {
                 copy(suffixes, to: .guest, defaults: defaults)
             }
-        } else if let cachedAccountID {
+        } else if let cachedAccountID, owners.isSubset(of: [cachedAccountID]) {
             copy(suffixes + ["challenges.pending", "entries.pending"],
                  to: .account(cachedAccountID), defaults: defaults)
         }

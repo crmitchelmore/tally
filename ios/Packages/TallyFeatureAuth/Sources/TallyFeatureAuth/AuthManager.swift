@@ -46,7 +46,16 @@ public final class AuthManager: TokenRefresher {
         set { UserDefaults.standard.set(newValue, forKey: Self.offlineModeKey) }
     }
     
-    private var clerk: Clerk { Clerk.shared }
+    public private(set) var clerk: Clerk?
+
+    /// Start the account SDK only for an existing session or an explicit sign-in.
+    @discardableResult
+    public func prepareForSignIn() -> Clerk {
+        if let clerk { return clerk }
+        let client = Clerk.configure(publishableKey: Configuration.clerkPublishableKey)
+        clerk = client
+        return client
+    }
     
     private init() {
         // Set global token refresher for APIClient
@@ -186,8 +195,12 @@ public final class AuthManager: TokenRefresher {
             return
         }
         
+        guard KeychainService.shared.hasToken else {
+            isLoading = false
+            return
+        }
+        let clerk = prepareForSignIn()
         do {
-            // Clerk.configure(publishableKey:) runs at app launch (TallyApp.init).
             _ = try await clerk.refreshClient()
             await updateAuthState()
         } catch {
@@ -228,7 +241,7 @@ public final class AuthManager: TokenRefresher {
 
     /// Update local auth state from Clerk
     public func updateAuthState() async {
-        guard !isLocalOnlyMode else { return }
+        guard !isLocalOnlyMode, let clerk else { return }
         isLoading = true
         invitedAccount = nil
         
@@ -260,7 +273,7 @@ public final class AuthManager: TokenRefresher {
     
     /// Sync the session token to Keychain and call /api/v1/auth/user
     private func syncTokenAndProvisionUser() async {
-        guard let session = clerk.session else {
+        guard let clerk, let session = clerk.session else {
             print("[AuthManager] No clerk session available")
             logger.warning("No clerk session available")
             return
@@ -310,7 +323,7 @@ public final class AuthManager: TokenRefresher {
                    Configuration.apiBaseURL == "https://tally-tracker.app",
                    let result = try? JSONDecoder().decode(ProvisionResult.self, from: data),
                    result.keyringMigration == true, result.user.clerkId == currentUser?.id,
-                   result.user.clerkId == clerk.user?.id {
+                   result.user.clerkId == clerk?.user?.id {
                     let key = "tally.keyring.later." + result.user.clerkId
                     if (UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast) <= Date() {
                         invitedAccount = result.user.clerkId
@@ -331,7 +344,7 @@ public final class AuthManager: TokenRefresher {
     
     /// Refresh the session token from Clerk
     public func refreshToken() async -> String? {
-        guard !isLocalOnlyMode, let session = clerk.session else {
+        guard !isLocalOnlyMode, let clerk, let session = clerk.session else {
             logger.warning("No account session available for refresh")
             return nil
         }
@@ -350,6 +363,7 @@ public final class AuthManager: TokenRefresher {
     }
     /// Sign out the current user - not used in iOS but kept for compatibility
     public func signOut() async {
+        guard let clerk else { return }
         do {
             try await clerk.auth.signOut()
             isAuthenticated = false

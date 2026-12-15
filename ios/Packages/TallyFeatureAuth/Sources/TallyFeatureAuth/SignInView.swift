@@ -6,7 +6,6 @@ import ClerkKitUI
 
 /// Sign-in screen for unauthenticated users
 public struct SignInView: View {
-    @Environment(Clerk.self) private var clerk
     @Bindable private var authManager = AuthManager.shared
     @State private var showAuthView = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,7 +54,7 @@ public struct SignInView: View {
                     .accessibilityHint("Save tallies on this device")
 
                     Button {
-                        if clerk.user != nil {
+                        if authManager.prepareForSignIn().user != nil {
                             Task { await authManager.updateAuthState() }
                         } else {
                             showAuthView = true
@@ -79,8 +78,11 @@ public struct SignInView: View {
             }
         }
         .sheet(isPresented: $showAuthView) {
-            AuthView()
-                .presentationDragIndicator(.visible)
+            if let clerk = authManager.clerk {
+                AuthView()
+                    .environment(clerk)
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 }

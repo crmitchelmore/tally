@@ -49,8 +49,6 @@ public final class AuthManager: TokenRefresher {
     private var clerk: Clerk { Clerk.shared }
     
     private init() {
-        // Restore the selected workspace before SwiftUI renders its first frame.
-        isLocalOnlyMode = prefersOfflineMode
         // Set global token refresher for APIClient
         TallyFeatureAPIClient.tokenRefresher = self
 
@@ -333,8 +331,8 @@ public final class AuthManager: TokenRefresher {
     
     /// Refresh the session token from Clerk
     public func refreshToken() async -> String? {
-        guard let session = clerk.session else {
-            logger.warning("No clerk session available for refresh")
+        guard !isLocalOnlyMode, let session = clerk.session else {
+            logger.warning("No account session available for refresh")
             return nil
         }
         do {

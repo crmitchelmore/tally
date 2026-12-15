@@ -71,18 +71,23 @@ struct TallyApp: App {
                     } message: {
                         Text("Sign in to the same Tally account in your browser, then verify your email with Keyring. Your history and this app’s sign-in stay the same. You can also do this later in Tally’s web settings.")
                     }
+                    .task {
+                        showPrivacyChoice = !PrivacyPreferences().hasChosen &&
+                            (!CommandLine.arguments.contains("--uitesting") || CommandLine.arguments.contains("--privacy-testing"))
+                    }
+                    .sheet(isPresented: $showPrivacyChoice) { PrivacyChoicesView() }
             } signedOut: {
                 // Signed-out content
                 SignInView()
             }
+            .onChange(of: AuthManager.shared.workspace, initial: true) { _, workspace in
+                if workspace == nil || workspace == .guest {
+                    WidgetDataSyncService.shared.clearWidgetData()
+                }
+            }
             .environment(Clerk.shared)
             .environmentObject(appSettings)
             .preferredColorScheme(appSettings.appearanceMode.colorScheme)
-            .task {
-                showPrivacyChoice = !PrivacyPreferences().hasChosen &&
-                    (!CommandLine.arguments.contains("--uitesting") || CommandLine.arguments.contains("--privacy-testing"))
-            }
-            .sheet(isPresented: $showPrivacyChoice) { PrivacyChoicesView() }
 
         }
         .onChange(of: scenePhase) { _, newPhase in

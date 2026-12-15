@@ -4,13 +4,15 @@ final class GuestJourneyTests: XCTestCase {
     func testGuestCanCreateCountEditAndReturnAfterRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--uitesting", "--privacy-testing", "--reset-offline-mode", "--clear-data"]
+        // Run on a freshly created simulator, with the production launch path.
         app.launch()
-        tap(app.buttons["privacy_decline"])
 
         let guest = app.buttons["continue-offline-button"]
+        XCTAssertTrue(guest.waitForExistence(timeout: 10))
         XCTAssertEqual(guest.label, "Continue without an account")
+        capture(app, "First launch workspace choices")
         tap(guest)
+        tap(app.buttons["privacy_decline"])
         tap(app.buttons["create-challenge-button"])
         tap(app.buttons["reading-idea"])
         tap(app.buttons["save-challenge-button"])
@@ -20,6 +22,7 @@ final class GuestJourneyTests: XCTestCase {
         let row = app.buttons["open-challenge-\(name)"]
         tap(row)
         let total = app.staticTexts["challenge-total-count"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
         XCTAssertEqual(total.label, "1")
         let edit = app.buttons.matching(identifier: "Edit entry").firstMatch
         for _ in 0..<8 where !edit.isHittable {
@@ -28,12 +31,12 @@ final class GuestJourneyTests: XCTestCase {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.78))
                 .press(forDuration: 0.05, thenDragTo: top)
         }
+        capture(app, "Local entry history")
         tap(edit)
         app.replaceText(in: app.textFields["countInput"].firstMatch, with: "7")
         tap(app.navigationBars["Edit Entry"].buttons["Save"])
 
         app.terminate()
-        app.launchArguments = []
         app.launch()
         XCTAssertTrue(row.waitForExistence(timeout: 12))
         XCTAssertTrue(row.label.contains("7 of 500"), row.label)
@@ -44,8 +47,12 @@ final class GuestJourneyTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("7 of 500"), row.label)
 
+        capture(app, "Guest tally after relaunch and account chooser")
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Guest tally after relaunch and account chooser"
+        screenshot.name = name
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }

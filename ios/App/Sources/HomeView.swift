@@ -110,12 +110,12 @@ struct HomeView: View {
             }
         }
         .onAppear {
-            guard !challengesManager.isGuest else { return }
+            guard case .account(let id) = AuthManager.shared.workspace, !challengesManager.isGuest else { return }
             challengesManager.widgetDataUpdateCallback = { challenges, stats in
-                Task { @MainActor in
-                    WidgetDataSyncService.shared.syncWidgetData(challenges: challenges, stats: stats)
-                }
+                guard AuthManager.shared.workspace == .account(id) else { return }
+                WidgetDataSyncService.shared.syncWidgetData(challenges: challenges, stats: stats)
             }
+            WidgetDataSyncService.shared.syncWidgetData(challenges: challengesManager.challenges, stats: challengesManager.stats)
         }
     }
 
@@ -208,7 +208,7 @@ struct HomeView: View {
             ToolbarItem(placement: .status) {
                 if !challengesManager.isGuest {
                     SyncStatusToolbarItem(
-                    syncState: challengesManager.syncState,
+                        syncState: challengesManager.syncState,
                         isRefreshing: challengesManager.isRefreshing
                     )
                 }

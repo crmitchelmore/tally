@@ -54,6 +54,10 @@ jobs:
           echo "LAYOUT_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
       - name: Generate app
+        env:
+          # Exercise local tracking with both Tally and Clerk unreachable.
+          TUIST_API_BASE_URL: http://127.0.0.1:1
+          TUIST_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuaW52YWxpZCQ
         run: |
           mise exec tuist@4.32.0 -- tuist install
           mise exec tuist@4.32.0 -- tuist generate --no-open
@@ -64,16 +68,33 @@ jobs:
           xcodebuild test -workspace Tally.xcworkspace -scheme App \
             -destination "platform=iOS Simulator,id=$LAYOUT_UDID" -parallel-testing-enabled NO \
             -only-testing:AppTests/GuestWorkspaceTests \
-            -only-testing:AppUITests/GuestJourneyTests \
             -only-testing:AppUITests/DesignRefreshTests \
             -only-testing:AppUITests/StoreScreenshotTests \
             -only-testing:AppUITests/PrivacyChoiceTests \
             -resultBundlePath layout.xcresult IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO
+      - name: Verify fresh guest launch on the App Review iPad model
+        if: matrix.device == 'iPad Pro 13-inch (M5)'
+        env:
+          SIMULATOR_RUNTIME: ${{ matrix.runtime }}
+        run: |
+          xcrun simctl shutdown "$LAYOUT_UDID"
+          GUEST_UDID=$(xcrun simctl create "Tally guest review" com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M3 "$SIMULATOR_RUNTIME")
+          trap 'xcrun simctl delete "$GUEST_UDID"' EXIT
+          xcrun simctl boot "$GUEST_UDID"
+          xcrun simctl bootstatus "$GUEST_UDID" -b
+          xcodebuild test-without-building -workspace Tally.xcworkspace -scheme App \
+            -destination "platform=iOS Simulator,id=$GUEST_UDID" -parallel-testing-enabled NO \
+            -only-testing:AppUITests/GuestJourneyTests -resultBundlePath guest.xcresult
       - name: Export screenshots
         if: always()
         run: |
           if [ -d layout.xcresult ]; then
             xcrun xcresulttool export attachments --path layout.xcresult --output-path layout-attachments
+          fi
+          if [ -d guest.xcresult ]; then
+            mkdir -p layout-attachments/guest
+            xcrun xcresulttool export attachments --path guest.xcresult --output-path layout-attachments/guest
+            xcrun xcresulttool get test-results summary --path guest.xcresult > layout-attachments/guest/summary.json
           fi
       - name: Preserve the XCTest summary on failure
         if: failure()

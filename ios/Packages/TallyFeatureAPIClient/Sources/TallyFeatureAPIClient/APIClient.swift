@@ -6,6 +6,7 @@ public actor APIClient {
     /// Shared instance using app configuration
     public static let shared = APIClient()
     
+    private let tokenProvider: @Sendable () -> String?
     private let accountID: String?
     private let session: URLSession
     private let encoder: JSONEncoder
@@ -16,19 +17,14 @@ public actor APIClient {
         Configuration.apiBaseURL
     }
     
-    public init(session: URLSession = .shared, accountID: String? = nil) {
+    public init(session: URLSession = .shared, accountID: String? = nil,
+                tokenProvider: @escaping @Sendable () -> String? = { KeychainService.shared.retrieveToken() }) {
+        self.tokenProvider = tokenProvider
         self.accountID = accountID
         self.session = session
         
         self.encoder = JSONEncoder()
         self.decoder = JSONDecoder()
-    }
-    
-    // MARK: - Token Management
-    
-    /// Get Bearer token from Keychain
-    private func getAuthToken() -> String? {
-        KeychainService.shared.retrieveToken()
     }
     
     // MARK: - Request Building
@@ -53,7 +49,7 @@ public actor APIClient {
         request.setValue(PrivacyPreferences().analyticsEnabled ? "enabled" : "disabled", forHTTPHeaderField: "X-Tally-Analytics")
         
         // Add Bearer token if available
-        let token = getAuthToken()
+        let token = tokenProvider()
         if let accountID, KeychainService.subject(of: token) != accountID {
             throw APIError.notAuthenticated
         }

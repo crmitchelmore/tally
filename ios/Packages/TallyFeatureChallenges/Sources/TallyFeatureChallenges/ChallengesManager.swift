@@ -998,6 +998,7 @@ public final class ChallengesManager {
     
     /// Clear all local data (for logout)
     public func clearLocalData() {
+        deletedGuestEntries = []
         localStore.clearAll()
         localEntryStore.clearAll()
         challenges = []

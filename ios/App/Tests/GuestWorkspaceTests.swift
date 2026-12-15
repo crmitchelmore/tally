@@ -56,4 +56,39 @@ final class GuestWorkspaceTests: XCTestCase {
         }
         XCTAssertEqual(legacy.loadPendingChanges().count, 1)
     }
+
+    func testAccountClientUsesOnlyItsOwnSession() async throws {
+        // Synthetic tokens and an in-process transport keep real credentials and servers out of the test.
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AccountResponse.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let client = APIClient(session: session, accountID: "user_a", tokenProvider: { AccountResponse.token })
+        let serverEntries = try await client.listEntries()
+        XCTAssertEqual(serverEntries.first?.note, "Account history")
+
+        let staleClient = APIClient(session: session, accountID: "user_b", tokenProvider: { AccountResponse.token })
+        do {
+            _ = try await staleClient.listEntries()
+            XCTFail("A workspace must reject another account's session")
+        } catch APIError.notAuthenticated {
+            // Expected before transport.
+        }
+    }
+}
+
+private final class AccountResponse: URLProtocol, @unchecked Sendable {
+    static let token = "test." + Data(#"{"sub":"user_a"}"#.utf8).base64EncodedString() + ".test"
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer " + Self.token)
+        XCTAssertEqual(request.url?.path, "/api/v1/entries")
+        let payload = #"{"entries":[{"id":"e","userId":"user_a","challengeId":"c","date":"2026-01-01","count":2,"note":"Account history","createdAt":"2026-01-01","updatedAt":"2026-01-01"}]}"#
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(payload.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

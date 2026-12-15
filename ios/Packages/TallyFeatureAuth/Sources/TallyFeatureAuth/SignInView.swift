@@ -40,43 +40,38 @@ public struct SignInView: View {
                 
                 Spacer()
                 
-                // Sign in CTA
+                // Workspace choice
                 VStack(spacing: TallySpacing.md) {
-                    Button {
-                        showAuthView = true
-                    } label: {
-                        Text("Sign in")
-                            .font(.tallyLabelLarge)
-                            .foregroundColor(.tallyPaper)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, TallySpacing.md)
-                            .background(Color.tallyAccent)
-                            .cornerRadius(12)
-                    }
-                    .accessibilityIdentifier("sign-in-button")
-                    .accessibilityHint("Opens sign in screen")
-                    
                     Button {
                         authManager.enableOfflineMode()
                     } label: {
                         Text("Continue without an account")
-                            .font(.tallyLabelMedium)
-                            .foregroundColor(.tallyInkSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, TallySpacing.md)
-                            .background(Color.tallyPaper)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.tallyInkTertiary, lineWidth: 1)
-                            )
-                            .cornerRadius(12)
+                            .font(.tallyLabelLarge)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.tallyAccent)
                     .accessibilityIdentifier("continue-offline-button")
-                    .accessibilityHint("Use app offline without syncing")
-                    
-                    Text("Guest tallies stay on this device. Signing in opens a separate workspace.")
+                    .accessibilityHint("Save tallies on this device")
+
+                    Button {
+                        if clerk.user != nil {
+                            Task { await authManager.updateAuthState() }
+                        } else {
+                            showAuthView = true
+                        }
+                    } label: {
+                        Text("Sign in")
+                            .font(.tallyLabelLarge)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.tallyInk)
+                    .accessibilityIdentifier("sign-in-button")
+
+                    Text("Guest tallies stay on this device. Sign in to access your account tallies.")
                         .font(.tallyBodySmall)
-                        .foregroundColor(.tallyInkTertiary)
+                        .foregroundColor(.tallyInkSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, TallySpacing.xl)

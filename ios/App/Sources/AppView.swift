@@ -13,6 +13,8 @@ struct AppView: View {
         Group {
             if let manager {
                 HomeView(challengesManager: manager, onOpenSettings: { showSettings = true })
+            } else {
+                ProgressView()
             }
         }
         .onAppear {

@@ -108,7 +108,7 @@ export default function SettingsPage() {
 
       {user&&enabled&&<Connection linked={keyring||linked} pending={pending}/>}
       {/* Sessions & Sync section */}
-      {user && <SessionsSync />}
+      {user && <SessionsSync key={keyring ? "keyring" : user.primaryEmailAddress?.emailAddress} keyring={keyring} />}
 
       {/* Support section */}
       <SupportSection />

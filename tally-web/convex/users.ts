@@ -1,4 +1,4 @@
-import { requireAccount, keyringIssuer, requireOwner, requireUserOwner } from "./access";
+import { requireAccount, keyringEnabled, keyringIssuer, requireOwner, requireUserOwner } from "./access";
 import { v } from "convex/values";
 import { mutation, query, internalQuery } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
@@ -231,7 +231,7 @@ export const prepareKeyringLink = mutation({
   args: { nonce: v.string() },
   handler: async (ctx, { nonce }) => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity || identity.issuer === keyringIssuer || !process.env.KEYRING_CLIENT_ID)
+    if (!identity || identity.issuer === keyringIssuer || !keyringEnabled())
       throw new Error("Original sign-in required");
     const account = await requireAccount(ctx);
     if (!/^[a-zA-Z0-9_-]{43}$/.test(nonce)) throw new Error("Invalid link request");
@@ -249,7 +249,7 @@ export const finishKeyringLink = mutation({
   args: {},
   handler: async ctx => {
     const id = await ctx.auth.getUserIdentity();
-    if (!id || id.issuer !== keyringIssuer || !process.env.KEYRING_CLIENT_ID ||
+    if (!id || id.issuer !== keyringIssuer || !keyringEnabled() ||
       !id.subject || typeof id.nonce !== "string" || !/^[a-zA-Z0-9_-]{43}$/.test(id.nonce))
       throw new Error("Keyring proof required");
     const nonce = id.nonce;

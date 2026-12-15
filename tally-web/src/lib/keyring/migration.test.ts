@@ -13,6 +13,13 @@ import {
   unseal,
 } from "./session";
 import { generateKey } from "@/app/api/v1/_lib/api-key";
+// Production has no audience until the dedicated app has been registered.
+vi.mock("../../../convex/keyringAudience", () => ({
+  keyringAudience: (origin: string) =>
+    origin === "https://clerk.tally-tracker.app"
+      ? process.env.KEYRING_CLIENT_ID || undefined
+      : undefined,
+}));
 const modules = import.meta.glob("../../../convex/**/*.{js,ts}");
 const legacyIssuer = "https://clerk.tally-tracker.app";
 const nonce = "a".repeat(43);

@@ -1,3 +1,4 @@
+import { keyringAudience } from "./keyringAudience";
 import type { AuthConfig } from "convex/server";
 // Set CLERK_JWT_ISSUER_DOMAIN on isolated deployments only. Preserve the
 // established production issuer when no override is configured.
@@ -13,9 +14,7 @@ if (!/^https:\/\/[^/]+\/?$/.test(issuer)) {
 const issuerOrigin = issuer.replace(/\/$/, "");
 if (issuerOrigin === "https://auth.mitchelmore.uk")
   throw new Error("Clerk and Keyring must have distinct issuers");
-const keyring = process.env.KEYRING_CLIENT_ID?.trim();
-if (keyring && !/^clt_[A-Za-z0-9_-]{16}$/.test(keyring))
-  throw new Error("Invalid KEYRING_CLIENT_ID");
+const keyring = keyringAudience(issuerOrigin);
 export default {
   providers: [
     {

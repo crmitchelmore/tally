@@ -1,23 +1,33 @@
+import { keyringAudience } from "./keyringAudience";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 
 export const keyringIssuer = "https://auth.mitchelmore.uk";
+
+function clerkOrigin() {
+  const domain =
+    process.env.CLERK_JWT_ISSUER_DOMAIN || "https://clerk.tally-tracker.app";
+  return (domain.includes("://") ? domain : "https://" + domain).replace(
+    /\/$/,
+    "",
+  );
+}
+
+export function keyringEnabled() {
+  return !!keyringAudience(clerkOrigin());
+}
 
 // Convex verifies the two configured issuers, their signatures and Keyring's Tally audience.
 // A new provider subject is never accepted as a legacy Tally user ID.
 export async function requireAccount(ctx: QueryCtx): Promise<string> {
   const actor = await ctx.auth.getUserIdentity();
   if (!actor) throw new Error("Authentication required");
-  const domain =
-    process.env.CLERK_JWT_ISSUER_DOMAIN || "https://clerk.tally-tracker.app";
-  const original = (
-    domain.includes("://") ? domain : "https://" + domain
-  ).replace(/\/$/, "");
+  const original = clerkOrigin();
   if (actor.issuer === original && actor.issuer !== keyringIssuer)
     return actor.subject;
   if (actor.issuer !== keyringIssuer)
     throw new Error("Unrecognised sign-in provider");
-  if (!process.env.KEYRING_CLIENT_ID) throw new Error("Keyring disabled");
+  if (!keyringAudience(original)) throw new Error("Keyring disabled");
   const user = await ctx.db
     .query("users")
     .withIndex("by_keyring_subject", (q) =>

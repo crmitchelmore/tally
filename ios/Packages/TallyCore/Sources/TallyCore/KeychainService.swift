@@ -59,6 +59,21 @@ public final class KeychainService: @unchecked Sendable {
         return token
     }
     
+    /// Use the cached subject only to select local storage and pin requests to
+    /// the same account. The server still validates the token on every request.
+    public static func subject(of token: String?) -> String? {
+        guard let parts = token?.split(separator: "."), parts.count == 3 else { return nil }
+        var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
+              let claims = try? JSONDecoder().decode(Subject.self, from: data),
+              !claims.sub.isEmpty else { return nil }
+        return claims.sub
+    }
+
+    private struct Subject: Decodable { let sub: String }
+
     /// Delete the stored token from Keychain
     public func deleteToken() {
         let query: [String: Any] = [

@@ -6,16 +6,19 @@ import TallyFeatureAPIClient
 public final class LocalChallengeStore: @unchecked Sendable {
     public static let shared = LocalChallengeStore()
     
-    private let challengesKey = "tally.challenges.data"
-    private let statsKey = "tally.challenges.stats"
-    private let pendingChangesKey = "tally.challenges.pending"
+    private let challengesKey: String
+    private let statsKey: String
+    private let pendingChangesKey: String
     private let defaults: UserDefaults
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
     
     private let queue = DispatchQueue(label: "com.tally.localchallengestore", qos: .userInitiated)
     
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard, keyPrefix: String = "tally") {
+        challengesKey = "\(keyPrefix).challenges.data"
+        statsKey = "\(keyPrefix).challenges.stats"
+        pendingChangesKey = "\(keyPrefix).challenges.pending"
         self.defaults = defaults
         self.encoder = JSONEncoder()
         self.encoder.keyEncodingStrategy = .convertToSnakeCase

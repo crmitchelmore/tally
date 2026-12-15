@@ -191,11 +191,13 @@ public final class ChallengesManager {
     
     // MARK: - Dependencies
     
-    private let apiClient: APIClient
+    public let apiClient: APIClient?
+    public var isGuest: Bool { apiClient == nil }
+    private var deletedGuestEntries: [Entry] = []
     private let localStore: LocalChallengeStore
     private let localEntryStore: LocalEntryStore
     private let dashboardConfigDefaults: UserDefaults
-    private let dashboardConfigKey = "tally.dashboard.config"
+    private let dashboardConfigKey: String
     private var isSyncingEntries = false
     private var needsEntrySync = false
     private var entryMutationVersion = 0
@@ -211,12 +213,27 @@ public final class ChallengesManager {
     
     // MARK: - Initialization
     
+    public convenience init(workspace: TallyWorkspace, defaults: UserDefaults = .standard) {
+        let client: APIClient?
+        switch workspace {
+        case .guest: client = nil
+        case .account(let id): client = APIClient(accountID: id)
+        }
+        self.init(apiClient: client,
+                  localStore: LocalChallengeStore(defaults: defaults, keyPrefix: workspace.keyPrefix),
+                  localEntryStore: LocalEntryStore(defaults: defaults, keyPrefix: workspace.keyPrefix),
+                  dashboardConfigDefaults: defaults,
+                  dashboardConfigKey: workspace.keyPrefix + ".dashboard.config")
+    }
+
     public init(
-        apiClient: APIClient = .shared,
+        apiClient: APIClient? = .shared,
         localStore: LocalChallengeStore = .shared,
         localEntryStore: LocalEntryStore = .shared,
-        dashboardConfigDefaults: UserDefaults = .standard
+        dashboardConfigDefaults: UserDefaults = .standard,
+        dashboardConfigKey: String = "tally.dashboard.config"
     ) {
+        self.dashboardConfigKey = dashboardConfigKey
         self.apiClient = apiClient
         self.localStore = localStore
         self.localEntryStore = localEntryStore
@@ -227,6 +244,8 @@ public final class ChallengesManager {
         self.stats = localStore.loadStats()
         self.dashboardConfig = loadDashboardConfig()
         refreshCachedProgress()
+        isOnline = apiClient != nil
+        guard !isGuest else { return }
         updateSyncState()
         Task {
             await refreshDashboardConfig()
@@ -245,6 +264,10 @@ public final class ChallengesManager {
     
     /// Refresh challenges from server (called on app launch, pull-to-refresh)
     public func refresh() async {
+        guard let apiClient else {
+            refreshCachedProgress()
+            return
+        }
         print("[ChallengesManager] refresh() called, current challenges: \(challenges.count)")
         // Only show loading spinner if we have no cached data
         // Otherwise just refresh silently in background
@@ -335,6 +358,7 @@ public final class ChallengesManager {
 
     /// Refresh dashboard stats + personal records summary
     public func refreshDashboardSummary() async {
+        guard let apiClient else { return }
         do {
             let summary = try await apiClient.getDashboardSummary()
             serverDashboardStats = summary.dashboard
@@ -388,8 +412,10 @@ public final class ChallengesManager {
 
         localStore.upsertChallenge(challenge)
         localStore.upsertStats(initialStats, for: tempId)
-        localStore.addPendingChange(.create(id: tempId))
-        Analytics.capture(.challengeCreated)
+        if !isGuest {
+            localStore.addPendingChange(.create(id: tempId))
+            Analytics.capture(.challengeCreated)
+        }
         challenges = localStore.loadChallenges()
         stats = localStore.loadStats()
         print("[ChallengesManager] Created challenge '\(name)' with id \(tempId), total challenges: \(challenges.count)")
@@ -434,8 +460,10 @@ public final class ChallengesManager {
         )
         
         localStore.upsertChallenge(updated)
-        localStore.addPendingChange(.update(id: id))
-        Analytics.capture(isArchived == true ? .challengeArchived : .challengeUpdated)
+        if !isGuest {
+            localStore.addPendingChange(.update(id: id))
+            Analytics.capture(isArchived == true ? .challengeArchived : .challengeUpdated)
+        }
         challenges = localStore.loadChallenges()
         updateStatsOptimistically(for: id, addedCount: 0)
         updateSyncState()
@@ -458,7 +486,13 @@ public final class ChallengesManager {
     /// Delete a challenge (optimistic)
     public func deleteChallenge(id: String) async {
         localStore.removeChallenge(id: id)
-        localStore.addPendingChange(.delete(id: id))
+        if isGuest {
+            deletedGuestEntries = localEntryStore.loadEntries(forChallenge: id)
+            localEntryStore.saveEntries(allEntries.filter { $0.challengeId != id })
+            markEntriesUpdated()
+        } else {
+            localStore.addPendingChange(.delete(id: id))
+        }
         challenges = localStore.loadChallenges()
         stats = localStore.loadStats()
         updateSyncState()
@@ -468,6 +502,49 @@ public final class ChallengesManager {
         }
     }
     
+    public func restoreChallenge(_ challenge: Challenge) async {
+        if let apiClient {
+            _ = try? await apiClient.restoreChallenge(id: challenge.id)
+            await refresh()
+        } else {
+            localStore.upsertChallenge(challenge)
+            let entries = deletedGuestEntries.filter { $0.challengeId == challenge.id }
+            localEntryStore.saveEntries(allEntries + entries)
+            deletedGuestEntries = []
+            reloadGuestData()
+        }
+    }
+
+    public func restoreEntry(_ entry: Entry) async {
+        if let apiClient {
+            _ = try? await apiClient.restoreEntry(id: entry.id)
+            await refresh()
+            await fetchEntries(for: entry.challengeId)
+        } else {
+            localEntryStore.upsertEntry(entry)
+            reloadGuestData()
+        }
+    }
+
+    public func importGuestData(_ data: ImportDataRequest) {
+        guard isGuest else { return }
+        for challenge in data.challenges { localStore.upsertChallenge(challenge) }
+        for entry in data.entries { localEntryStore.upsertEntry(entry) }
+        reloadGuestData()
+    }
+
+    private func reloadGuestData() {
+        challenges = localStore.loadChallenges()
+        let grouped = Dictionary(grouping: localEntryStore.loadEntries(), by: \.challengeId)
+        stats = Dictionary(uniqueKeysWithValues: challenges.map { challenge in
+            let entries = grouped[challenge.id] ?? []
+            return (challenge.id, ChallengeProgress.updating(challenge: challenge,
+                total: entries.reduce(0) { $0 + $1.count }, entries: entries))
+        })
+        localStore.saveStats(stats)
+        markEntriesUpdated()
+    }
+
     /// Get challenge by ID
     public func challenge(id: String) -> Challenge? {
         challenges.first { $0.id == id }
@@ -520,8 +597,10 @@ public final class ChallengesManager {
         // Save locally and queue for sync
         entryMutationVersion += 1
         localEntryStore.upsertEntry(entry)
-        localEntryStore.addPendingChange(.create(id: tempId, request: request))
-        Analytics.capture(.entryCreated)
+        if !isGuest {
+            localEntryStore.addPendingChange(.create(id: tempId, request: request))
+            Analytics.capture(.entryCreated)
+        }
         
         // Update stats optimistically
         updateStatsOptimistically(for: request.challengeId, addedCount: request.count)
@@ -581,6 +660,7 @@ public final class ChallengesManager {
     
     /// Fetch and cache entries for a challenge from server
     public func fetchEntries(for challengeId: String) async {
+        guard let apiClient else { return }
         while !Task.isCancelled {
             if isSyncingEntries {
                 deferredEntryFetches.insert(challengeId)
@@ -631,8 +711,10 @@ public final class ChallengesManager {
         )
         entryMutationVersion += 1
         localEntryStore.upsertEntry(updated)
-        localEntryStore.addPendingChange(.update(id: entry.id, request: syncRequest))
-        Analytics.capture(.entryUpdated)
+        if !isGuest {
+            localEntryStore.addPendingChange(.update(id: entry.id, request: syncRequest))
+            Analytics.capture(.entryUpdated)
+        }
         updateStatsForEntryUpdate(entry, updated)
         markEntriesUpdated()
         updateSyncState()
@@ -648,8 +730,10 @@ public final class ChallengesManager {
     public func deleteEntry(_ entry: Entry) {
         entryMutationVersion += 1
         localEntryStore.removeEntry(id: entry.id)
-        localEntryStore.addPendingChange(.delete(id: entry.id))
-        Analytics.capture(.entryDeleted)
+        if !isGuest {
+            localEntryStore.addPendingChange(.delete(id: entry.id))
+            Analytics.capture(.entryDeleted)
+        }
         updateStatsForEntryDelete(entry)
         markEntriesUpdated()
         updateSyncState()
@@ -665,6 +749,7 @@ public final class ChallengesManager {
     
     /// Sync all pending changes to server
     private func syncPendingChanges() async {
+        guard let apiClient else { return }
         let pendingChanges = localStore.loadPendingChanges()
         guard !pendingChanges.isEmpty else {
             syncState = .synced
@@ -728,7 +813,7 @@ public final class ChallengesManager {
                 }
                 
             } catch let error as APIError {
-                if !error.isRecoverable {
+                if !error.isRecoverable && !error.requiresReauth {
                     // Remove failed non-recoverable changes
                     localStore.removePendingChange(for: change.challengeId)
                 }
@@ -767,6 +852,7 @@ public final class ChallengesManager {
     }
 
     private func sendPendingEntries() async {
+        guard let apiClient else { return }
         let pendingChanges = localEntryStore.loadPendingChanges()
         guard !pendingChanges.isEmpty else {
             updateSyncState()
@@ -845,6 +931,7 @@ public final class ChallengesManager {
     public func updateDashboardConfig(_ config: DashboardConfig) {
         dashboardConfig = config
         saveDashboardConfig(config)
+        guard !isGuest else { return }
         Task {
             await syncDashboardConfig(config)
         }
@@ -852,6 +939,7 @@ public final class ChallengesManager {
     
     /// Fetch config from API and merge with local defaults
     public func refreshDashboardConfig() async {
+        guard let apiClient else { return }
         do {
             let server = try await apiClient.getUserPreferences()
             dashboardConfig = server.dashboardConfig
@@ -863,6 +951,7 @@ public final class ChallengesManager {
     
     /// Sync updated config to API (best-effort)
     private func syncDashboardConfig(_ config: DashboardConfig) async {
+        guard let apiClient else { return }
         do {
             _ = try await apiClient.updateUserPreferences(dashboardConfig: config)
         } catch {
@@ -887,6 +976,7 @@ public final class ChallengesManager {
     
     /// Update sync state based on pending changes
     private func updateSyncState() {
+        guard !isGuest else { return }
         let challengePendingCount = localStore.loadPendingChanges().count
         let entryPendingCount = localEntryStore.loadPendingChanges().count
         let totalPending = challengePendingCount + entryPendingCount
@@ -908,6 +998,7 @@ public final class ChallengesManager {
     
     /// Clear all local data (for logout)
     public func clearLocalData() {
+        deletedGuestEntries = []
         localStore.clearAll()
         localEntryStore.clearAll()
         challenges = []

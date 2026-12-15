@@ -230,9 +230,7 @@ public struct ChallengeDetailView: View {
                     message: "Entry deleted",
                     onUndo: {
                         Task {
-                            _ = try? await APIClient.shared.restoreEntry(id: deletedEntry.id)
-                            await manager.refresh()
-                            await manager.fetchEntries(for: challenge.id)
+                            await manager.restoreEntry(deletedEntry)
                         }
                         self.deletedEntry = nil
                     },

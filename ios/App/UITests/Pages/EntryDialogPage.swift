@@ -89,6 +89,7 @@ struct EntryDialogPage {
     }
     
     func save(file: StaticString = #filePath, line: UInt = #line) {
+        app.dismissSoftwareKeyboardIfPossible()
         let inline = app.buttons["saveEntryButton"].firstMatch
         let toolbar = app.buttons["addEntryNavButton"].firstMatch
         if inline.isHittable {

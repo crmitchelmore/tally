@@ -6,7 +6,6 @@ import ClerkKitUI
 
 /// Sign-in screen for unauthenticated users
 public struct SignInView: View {
-    @Environment(Clerk.self) private var clerk
     @Bindable private var authManager = AuthManager.shared
     @State private var showAuthView = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,43 +39,38 @@ public struct SignInView: View {
                 
                 Spacer()
                 
-                // Sign in CTA
+                // Workspace choice
                 VStack(spacing: TallySpacing.md) {
-                    Button {
-                        showAuthView = true
-                    } label: {
-                        Text("Sign in")
-                            .font(.tallyLabelLarge)
-                            .foregroundColor(.tallyPaper)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, TallySpacing.md)
-                            .background(Color.tallyAccent)
-                            .cornerRadius(12)
-                    }
-                    .accessibilityIdentifier("sign-in-button")
-                    .accessibilityHint("Opens sign in screen")
-                    
                     Button {
                         authManager.enableOfflineMode()
                     } label: {
-                        Text("Continue without account")
-                            .font(.tallyLabelMedium)
-                            .foregroundColor(.tallyInkSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, TallySpacing.md)
-                            .background(Color.tallyPaper)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.tallyInkTertiary, lineWidth: 1)
-                            )
-                            .cornerRadius(12)
+                        Text("Continue without an account")
+                            .font(.tallyLabelLarge)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.tallyAccent)
                     .accessibilityIdentifier("continue-offline-button")
-                    .accessibilityHint("Use app offline without syncing")
-                    
-                    Text("Your data stays on this device in offline mode.")
+                    .accessibilityHint("Save tallies on this device")
+
+                    Button {
+                        if authManager.prepareForSignIn().user != nil {
+                            Task { await authManager.updateAuthState() }
+                        } else {
+                            showAuthView = true
+                        }
+                    } label: {
+                        Text("Sign in")
+                            .font(.tallyLabelLarge)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.tallyInk)
+                    .accessibilityIdentifier("sign-in-button")
+
+                    Text("Guest tallies stay on this device. Sign in to access your account tallies.")
                         .font(.tallyBodySmall)
-                        .foregroundColor(.tallyInkTertiary)
+                        .foregroundColor(.tallyInkSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, TallySpacing.xl)
@@ -84,8 +78,11 @@ public struct SignInView: View {
             }
         }
         .sheet(isPresented: $showAuthView) {
-            AuthView()
-                .presentationDragIndicator(.visible)
+            if let clerk = authManager.clerk {
+                AuthView()
+                    .environment(clerk)
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 }

@@ -3,7 +3,6 @@ import TallyDesign
 import TallyFeatureAuth
 import TallyFeatureChallenges
 import TallyCore
-import ClerkKit
 import Sentry
 
 /// Appearance mode preference
@@ -44,10 +43,9 @@ struct TallyApp: App {
                 UserDefaults.standard.removeObject(forKey: PrivacyPreferences.choiceKey)
             } else { PrivacyPreferences().save(analytics: false, diagnostics: false) }
         }
+        LegacyWorkspace.preserve(cachedAccountID: KeychainService.subject(of: KeychainService.shared.retrieveToken()))
         Analytics.configure()
         Diagnostics.applyPrivacyChoice()
-        // Clerk 1.x requires configure() before Clerk.shared is read (environment injection below).
-        Clerk.configure(publishableKey: Configuration.clerkPublishableKey)
 
         // Register background refresh tasks on app launch
         BackgroundRefreshManager.shared.registerBackgroundTasks()
@@ -55,9 +53,8 @@ struct TallyApp: App {
     
     var body: some Scene {
         WindowGroup {
-            AuthRootView {
-                // Signed-in content
-                AppView()
+            AuthRootView { workspace in
+                AppView(workspace: workspace)
                     .alert("Add Keyring sign-in?", isPresented: Binding(
                         get: { !showPrivacyChoice && PrivacyPreferences().hasChosen && AuthManager.shared.offersKeyring },
                         set: { if !$0 { AuthManager.shared.dismissKeyring() } }
@@ -71,25 +68,31 @@ struct TallyApp: App {
                     } message: {
                         Text("Sign in to the same Tally account in your browser, then verify your email with Keyring. Your history and this app’s sign-in stay the same. You can also do this later in Tally’s web settings.")
                     }
+                    .task {
+                        showPrivacyChoice = !PrivacyPreferences().hasChosen &&
+                            (!CommandLine.arguments.contains("--uitesting") || CommandLine.arguments.contains("--privacy-testing"))
+                    }
+                    .sheet(isPresented: $showPrivacyChoice) { PrivacyChoicesView() }
             } signedOut: {
                 // Signed-out content
                 SignInView()
             }
-            .environment(Clerk.shared)
+            .onChange(of: AuthManager.shared.workspace, initial: true) { _, workspace in
+                if workspace == nil || workspace == .guest {
+                    WidgetDataSyncService.shared.clearWidgetData()
+                }
+            }
             .environmentObject(appSettings)
             .preferredColorScheme(appSettings.appearanceMode.colorScheme)
-            .task {
-                showPrivacyChoice = !PrivacyPreferences().hasChosen &&
-                    (!CommandLine.arguments.contains("--uitesting") || CommandLine.arguments.contains("--privacy-testing"))
-            }
-            .sheet(isPresented: $showPrivacyChoice) { PrivacyChoicesView() }
 
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
                 Analytics.flush()
                 // Schedule background refresh when app goes to background
-                BackgroundRefreshManager.shared.scheduleBackgroundRefresh()
+                if AuthManager.shared.isAuthenticated && !AuthManager.shared.isLocalOnlyMode {
+                    BackgroundRefreshManager.shared.scheduleBackgroundRefresh()
+                }
             }
         }
     }

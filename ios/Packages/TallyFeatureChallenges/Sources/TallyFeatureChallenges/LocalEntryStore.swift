@@ -6,15 +6,17 @@ import TallyFeatureAPIClient
 public final class LocalEntryStore: @unchecked Sendable {
     public static let shared = LocalEntryStore()
     
-    private let entriesKey = "tally.entries.data"
-    private let pendingChangesKey = "tally.entries.pending"
+    private let entriesKey: String
+    private let pendingChangesKey: String
     private let defaults: UserDefaults
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
     
     private let queue = DispatchQueue(label: "com.tally.localentrystore", qos: .userInitiated)
     
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard, keyPrefix: String = "tally") {
+        entriesKey = "\(keyPrefix).entries.data"
+        pendingChangesKey = "\(keyPrefix).entries.pending"
         self.defaults = defaults
         self.encoder = JSONEncoder()
         self.encoder.keyEncodingStrategy = .convertToSnakeCase

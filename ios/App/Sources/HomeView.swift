@@ -7,7 +7,7 @@ import TallyWidgetShared
 
 /// Home view - challenges dashboard with offline-first support
 struct HomeView: View {
-    @State private var challengesManager = ChallengesManager()
+    let challengesManager: ChallengesManager
     @State private var showCreateSheet = false
     @State private var selectedChallengeID: Challenge.ID?
     @State private var preferredColumn: NavigationSplitViewColumn = .sidebar
@@ -91,8 +91,7 @@ struct HomeView: View {
                     message: "Challenge deleted",
                     onUndo: {
                         Task {
-                            _ = try? await APIClient.shared.restoreChallenge(id: deletedChallenge.id)
-                            await challengesManager.refresh()
+                            await challengesManager.restoreChallenge(deletedChallenge)
                         }
                         self.deletedChallenge = nil
                     },
@@ -111,17 +110,24 @@ struct HomeView: View {
             }
         }
         .onAppear {
+            guard case .account(let id) = AuthManager.shared.workspace, !challengesManager.isGuest else { return }
             challengesManager.widgetDataUpdateCallback = { challenges, stats in
-                Task { @MainActor in
-                    WidgetDataSyncService.shared.syncWidgetData(challenges: challenges, stats: stats)
-                }
+                guard AuthManager.shared.workspace == .account(id) else { return }
+                WidgetDataSyncService.shared.syncWidgetData(challenges: challenges, stats: stats)
             }
+            WidgetDataSyncService.shared.syncWidgetData(challenges: challengesManager.challenges, stats: challengesManager.stats)
         }
     }
 
     private var challengeList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: TallySpacing.sm) {
+                if challengesManager.isGuest {
+                    Label("Saved on this device", systemImage: "internaldrive")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.tallyInkSecondary)
+                        .tallyPadding(.horizontal)
+                }
                 ForEach(challengesManager.activeChallenges) { challenge in
                     ChallengePickerRow(
                         challenge: challenge,
@@ -200,10 +206,12 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .status) {
-                SyncStatusToolbarItem(
-                    syncState: challengesManager.syncState,
-                    isRefreshing: challengesManager.isRefreshing
-                )
+                if !challengesManager.isGuest {
+                    SyncStatusToolbarItem(
+                        syncState: challengesManager.syncState,
+                        isRefreshing: challengesManager.isRefreshing
+                    )
+                }
             }
         }
     }
@@ -225,8 +233,9 @@ struct HomeView: View {
     }
 
     private func loadFollowedChallenges() async {
+        guard let apiClient = challengesManager.apiClient else { return }
         do {
-            followedChallenges = try await APIClient.shared.listFollowedChallenges()
+            followedChallenges = try await apiClient.listFollowedChallenges()
         } catch {
             print("[HomeView] Failed to load followed challenges: \(error.localizedDescription)")
             followedChallenges = []
@@ -234,8 +243,9 @@ struct HomeView: View {
     }
     
     private func handleUnfollow(_ id: String) async {
+        guard let apiClient = challengesManager.apiClient else { return }
         do {
-            try await APIClient.shared.unfollowChallenge(id: id)
+            try await apiClient.unfollowChallenge(id: id)
             followedChallenges.removeAll { $0.id == id }
         } catch {
             print("[HomeView] Failed to unfollow challenge: \(error.localizedDescription)")
@@ -362,5 +372,5 @@ struct SyncStatusToolbarItem: View {
 }
 
 #Preview {
-    HomeView(onOpenSettings: {})
+    HomeView(challengesManager: ChallengesManager(workspace: .guest), onOpenSettings: {})
 }

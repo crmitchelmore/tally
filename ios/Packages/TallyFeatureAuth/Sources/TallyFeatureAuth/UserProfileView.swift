@@ -9,7 +9,6 @@ public struct UserProfileView: View {
     @Bindable private var authManager = AuthManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var showSignOutConfirm = false
-    @State private var showAuthFlow = false
     
     /// Closure called when user wants to open settings
     public var onOpenSettings: (() -> Void)?
@@ -107,7 +106,7 @@ public struct UserProfileView: View {
                     // Local-only: Login/Signup button
                     if authManager.isLocalOnlyMode {
                         Button {
-                            showAuthFlow = true
+                            authManager.returnToSignIn()
                         } label: {
                             HStack {
                                 Image(systemName: "person.circle.fill")
@@ -140,11 +139,7 @@ public struct UserProfileView: View {
                     Task { await handleSignOut() }
                 }
             } message: {
-                Text("This will clear all local data from this device. Your data is safely stored in the cloud.")
-            }
-            .sheet(isPresented: $showAuthFlow) {
-                AuthView()
-                    .presentationDragIndicator(.visible)
+                Text("Your account tallies will be available when you sign back in.")
             }
         }
     }

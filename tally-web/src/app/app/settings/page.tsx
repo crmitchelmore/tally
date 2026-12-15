@@ -1,6 +1,6 @@
 "use client";
 
-import { useUser, useClerk } from "@clerk/nextjs";
+import { useTallyUser,Connection } from "@/lib/keyring/client";
 import Link from "next/link";
 import Image from "next/image";
 import { ExportData } from "@/components/data/export-data";
@@ -14,8 +14,7 @@ import { useRouter } from "next/navigation";
  * Settings page - account info, data management, and app preferences.
  */
 export default function SettingsPage() {
-  const { user, isLoaded } = useUser();
-  const { signOut } = useClerk();
+  const { user, isLoaded,signOut,enabled,pending,linked,keyring } = useTallyUser();
   const router = useRouter();
 
   const handleDataChange = useCallback(() => {
@@ -107,6 +106,7 @@ export default function SettingsPage() {
         )}
       </section>
 
+      {user&&enabled&&<Connection linked={keyring||linked} pending={pending}/>}
       {/* Sessions & Sync section */}
       {user && <SessionsSync />}
 

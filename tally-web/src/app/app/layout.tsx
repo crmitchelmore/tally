@@ -1,7 +1,7 @@
 "use client";
 
 import { AppHeader } from "@/components/ui/app-header";
-import { useUser, useClerk } from "@clerk/nextjs";
+import { useTallyUser } from "@/lib/keyring/client";
 import { useEffect } from "react";
 
 export default function AppLayout({
@@ -9,16 +9,15 @@ export default function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { user, isLoaded, isSignedIn } = useUser();
-  const { signOut } = useClerk();
+  const { user, isLoaded, isSignedIn,signOut,keyring } = useTallyUser();
   const syncState = "synced" as const;
 
   // Provision user on sign-in
   useEffect(() => {
-    if (isLoaded && isSignedIn) {
+    if (isLoaded && isSignedIn && !keyring) {
       fetch("/api/v1/auth/user", { method: "POST" }).catch(console.error);
     }
-  }, [isLoaded, isSignedIn]);
+  }, [isLoaded, isSignedIn,keyring]);
 
   const appUser = isLoaded && isSignedIn && user
     ? {

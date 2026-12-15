@@ -7,7 +7,7 @@ import { ChallengeList } from "@/components/challenges";
 import { DashboardHighlights, PersonalRecords, WeeklySummary, ProgressGraph, BurnUpChart } from "@/components/stats";
 import { useState, useCallback, useMemo, useEffect } from "react";
 import type { DragEvent } from "react";
-import { useUser } from "@clerk/nextjs";
+import { useTallyUser } from "@/lib/keyring/client";
 import { useChallenges } from "@/hooks/use-challenges";
 import { useStats, useEntries } from "@/hooks/use-stats";
 import type { Challenge, DashboardConfig, DashboardPanelKey } from "@/app/api/v1/_lib/types";
@@ -48,7 +48,7 @@ const BASE_PANEL_ORDER: DashboardPanelKey[] = [
 ];
 
 export default function AppPage() {
-  const { isLoaded, isSignedIn, user } = useUser();
+  const { isLoaded, isSignedIn, user } = useTallyUser();
   const [showWeeklySummary, setShowWeeklySummary] = useState(false);
   const [deletedChallenge, setDeletedChallenge] = useState<DeletedChallenge | null>(null);
   const [panelConfig, setPanelConfig] = useState<DashboardConfig>(DEFAULT_DASHBOARD_CONFIG);

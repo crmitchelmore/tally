@@ -1,6 +1,6 @@
-import { requireOwner, requireUserOwner } from "./access";
+import { requireAccount, keyringIssuer, requireOwner, requireUserOwner } from "./access";
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, internalQuery } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
 
 // Helper to check if a record is not soft-deleted
@@ -188,10 +188,11 @@ export const updatePreferences = mutation({
 export const deleteOwnAccountData = mutation({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) throw new Error("Authentication required");
-    const users = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", identity.subject)).collect();
-    const ownerIds = new Set([identity.subject, ...users.map(user => String(user._id))]);
+    if ((await ctx.auth.getUserIdentity())?.issuer === keyringIssuer)
+      throw new Error("Original sign-in required for account deletion");
+    const account = await requireAccount(ctx);
+    const users = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", account)).collect();
+    const ownerIds = new Set([account, ...users.map(user => String(user._id))]);
     for (const userId of ownerIds) {
       const challenges = await ctx.db.query("challenges").withIndex("by_user_id", q => q.eq("userId", userId)).collect();
       for (const challenge of challenges) {
@@ -213,11 +214,82 @@ export const deleteOwnAccountData = mutation({
     }
     for (const table of ["apiKeys", "entryReceipts"] as const) {
       const records = table === "apiKeys"
-        ? await ctx.db.query("apiKeys").withIndex("by_owner", q => q.eq("userId", identity.subject)).collect()
-        : await ctx.db.query("entryReceipts").withIndex("by_owner_event", q => q.eq("userId", identity.subject)).collect();
+        ? await ctx.db.query("apiKeys").withIndex("by_owner", q => q.eq("userId", account)).collect()
+        : await ctx.db.query("entryReceipts").withIndex("by_owner_event", q => q.eq("userId", account)).collect();
       for (const record of records) await ctx.db.delete(record._id);
     }
     for (const user of users) await ctx.db.delete(user._id);
     return { success: true };
+  },
+});
+
+// Link only an existing, unambiguous, non-deleted account. Never query by email.
+// A link has two independently authenticated halves. The Clerk side initiates
+// the transaction. Only a Keyring ID token for this client carrying that nonce
+// can finish it, and no API accepts the target account ID as an argument.
+export const prepareKeyringLink = mutation({
+  args: { nonce: v.string() },
+  handler: async (ctx, { nonce }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity || identity.issuer === keyringIssuer || !process.env.KEYRING_CLIENT_ID)
+      throw new Error("Original sign-in required");
+    const account = await requireAccount(ctx);
+    if (!/^[a-zA-Z0-9_-]{43}$/.test(nonce)) throw new Error("Invalid link request");
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", account)).unique();
+    if (!user || user.deletedAt !== undefined || user.keyringSubject)
+      throw new Error("Account unavailable or already linked");
+    if (await ctx.db.query("users").withIndex("by_link_nonce", q => q.eq("pendingLinkNonce", nonce)).first())
+      throw new Error("Link already in progress");
+    await ctx.db.patch(user._id, {pendingLinkNonce: nonce, pendingLinkUntil: Date.now() + 300000});
+    return { ready: true };
+  },
+});
+
+export const finishKeyringLink = mutation({
+  args: {},
+  handler: async ctx => {
+    const id = await ctx.auth.getUserIdentity();
+    if (!id || id.issuer !== keyringIssuer || !process.env.KEYRING_CLIENT_ID ||
+      !id.subject || typeof id.nonce !== "string" || !/^[a-zA-Z0-9_-]{43}$/.test(id.nonce))
+      throw new Error("Keyring proof required");
+    const nonce = id.nonce;
+    const user = await ctx.db.query("users").withIndex("by_link_nonce", q => q.eq("pendingLinkNonce", nonce)).unique();
+    if (!user || user.deletedAt !== undefined || user.keyringSubject || (user.pendingLinkUntil ?? 0) <= Date.now())
+      throw new Error("Link unavailable");
+    const existing = await ctx.db.query("users").withIndex("by_keyring_subject", q => q.eq("keyringSubject", id.subject)).first();
+    if (existing) throw new Error("Identity already linked");
+    await ctx.db.patch(user._id, {keyringSubject: id.subject, keyringLinkedAt: Date.now(), pendingLinkNonce: undefined, pendingLinkUntil: undefined});
+    return { account: user.clerkId };
+  },
+});
+
+export const currentAccount = query({
+  args: {},
+  handler: async ctx => {
+    const account = await requireAccount(ctx);
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", account)).unique();
+    if (!user || user.deletedAt !== undefined) throw new Error("Account unavailable");
+    return { account, linked: !!user.keyringSubject, name: user.name, email: user.email };
+  },
+});
+
+
+// Run from the trusted Convex operator console. Never export identity strings
+// or contact details into release logs.
+export const keyringProgress = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("users").take(1001);
+    if (rows.length > 1000) throw new Error("Use paginated reconciliation for this deployment");
+    const active = rows.filter(row => row.deletedAt === undefined);
+    const linked = active.filter(row => row.keyringSubject);
+    return {
+      active: active.length,
+      linked: linked.length,
+      pending: active.length - linked.length,
+      deleted: rows.length - active.length,
+      duplicateOwners: rows.length - new Set(rows.map(row => row.clerkId)).size,
+      duplicateLinks: linked.length - new Set(linked.map(row => row.keyringSubject)).size,
+    };
   },
 });

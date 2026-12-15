@@ -8,8 +8,8 @@ const modules = import.meta.glob("../../convex/**/*.{ts,js}");
 const goal = {name: "Read", target: 100, timeframeType: "year" as const, startDate: "2026-01-01", endDate: "2026-12-31", color: "#FF4747", icon: "book", isPublic: false};
 async function fixture() {
   const t = convexTest(schema, modules);
-  const alice = t.withIdentity({subject: "alice"});
-  const bob = t.withIdentity({subject: "bob"});
+  const alice = t.withIdentity({issuer:"https://clerk.tally-tracker.app",subject: "alice"});
+  const bob = t.withIdentity({issuer:"https://clerk.tally-tracker.app",subject: "bob"});
   const user = await alice.mutation(api.users.create, {clerkId: "alice", email: "alice@example.test", name: "Alice"});
   const challenge = await alice.mutation(api.challenges.create, {...goal, userId: "alice"});
   const entry = await alice.mutation(api.entries.create, {userId: "alice", challengeId: challenge.id, date: "2026-09-09", count: 5});

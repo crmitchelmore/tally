@@ -1,0 +1,26 @@
+# Tally account continuity
+
+This is an additive web migration. The feature is disabled unless configured. Existing mobile apps, API keys, Clerk sessions and sign-up continue working. Keyring alone cannot create or claim a Tally record. Keep Clerk enabled until the entire audience and all supported clients have moved.
+
+## Trust model
+
+- Convex validates Clerk as before. The optional second provider accepts the exact Keyring issuer, its RS256 keys and this application's client ID as audience. Never remove the audience check. See [Convex custom JWT providers](https://docs.convex.dev/auth/advanced/custom-jwt).
+- A signed-in user opens Settings and chooses **Connect Keyring**. The application registers a five-minute intent with their existing authenticated Tally account. Authorisation uses S256 PKCE, state, a nonce, fresh authentication and validated discovery. The callback verifies the signed token, issuer, audience, expiry, nonce, auth time and UserInfo subject. It requires the same verified Clerk primary email, the same original Clerk session and an explicit confirmation. The pending browser proof expires after three minutes.
+- On confirmation, the same Convex user document is patched with the authenticated Keyring subject and link timestamp. The original owner ID, Convex document ID and all data keys remain stable. The transaction rejects expired intents and conflicts in either direction. A new login uses the provider issuer and subject. An email match never serves as an account key.
+- Tally stores browser credentials in short-lived, purpose-separated encrypted Secure/HttpOnly cookies. A Keyring web session has an upper bound of ten minutes and uses no refresh token. UserInfo rechecks the live grant on protected data requests. The web app checks the original account status when starting a linked session. Mobile requests keep their existing bearer and capability rules. Sign in with the original method for permanent account deletion.
+- The connection is excluded from user-controlled import and export data. The internal Convex query `users:keyringProgress` returns aggregate counts only. No user list, email addresses or credentials belong in Git, build output or CI logs.
+
+## Pilot setup
+
+1. Create a dedicated Tally **server** client in Keyring. Use an exact HTTPS callback at `https://tally-tracker.app/auth/keyring/callback`, RS256, `openid email`, PKCE and no device, offline or email-less signup. Start owner-only. Keep development and production clients separate.
+2. Deploy the additive Convex schema with Clerk still enabled. Record a backup and the deployed revision before any production change. Set `KEYRING_CLIENT_ID` on the matching Convex deployment and redeploy auth config. No client secret goes to Convex.
+3. Configure the same `KEYRING_CLIENT_ID`, a server-only `KEYRING_CLIENT_SECRET` and `KEYRING_APP_ORIGIN=https://tally-tracker.app` in Vercel. Leave `KEYRING_ENABLED` unset until the issuer, callback and audience match. The live release also requires the existing Clerk and Convex configuration.
+4. Use the internal aggregate query to reconcile active, soft-deleted, missing or duplicate accounts with the Clerk inventory. Investigate differences privately. Never use an email CSV to overwrite Tally ownership.
+5. Set `KEYRING_ENABLED=true` on the target web deployment and redeploy. As the pilot user, connect from Settings, explicitly confirm and then sign out. Sign back in with Keyring and verify history, challenge privacy, follows, integration keys and existing mobile access. Confirm a second unlinked identity cannot see these records. Repeat on the actual staging and production hosts, including verification of the custom nonce claim in Convex.
+6. After the pilot, expand access only to the intended audience. Existing users individually confirm both identities. An account with an inaccessible original login must first complete recovery through the original provider. A hidden Apple address must match the original verified relay. Do not transfer passwords or provider access tokens.
+
+## Rollback
+
+Unset `KEYRING_ENABLED` and redeploy the web app. Remove the optional Keyring client ID from the Convex environment and redeploy auth config if immediate shutdown of that provider is required. Pause the Keyring client. Keep the additive fields intact. No history or IDs need rewriting. Existing Clerk sign-in remains the recovery route.
+
+A main-branch merge triggers production workflows. Follow AGENTS.md, verify internal Alpha delivery for a releasable change and obtain separate approval for stable distribution.

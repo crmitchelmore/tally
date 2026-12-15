@@ -91,7 +91,11 @@ export async function POST(request: Request) {
             clerkUser.primaryEmailAddress?.verification?.status === "verified",
           async () => (await authenticatedClient()).query(api.users.currentAccount, {}),
         );
-        return jsonOk({ user: existingUser, keyringMigration });
+        return jsonOk({
+          user: existingUser,
+          keyringMigration,
+          keyringNative: keyringMigration && process.env.KEYRING_NATIVE_ENABLED === "true",
+        });
       }
 
       // Create new user

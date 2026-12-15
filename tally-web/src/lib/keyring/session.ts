@@ -35,7 +35,12 @@ export function settings() {
   };
 }
 type Config = NonNullable<ReturnType<typeof settings>>;
-type Purpose = typeof sessionName | typeof flowName | typeof pendingName;
+type Purpose =
+  | "native-start"
+  | "native-link"
+  | typeof sessionName
+  | typeof flowName
+  | typeof pendingName;
 
 async function cookieKey(config: Config, purpose: Purpose) {
   const bytes = new TextEncoder();

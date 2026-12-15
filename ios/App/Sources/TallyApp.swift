@@ -35,6 +35,10 @@ struct TallyApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var showPrivacyChoice = false
+    @State private var linkAccount: String?
+    @State private var pendingLink: PendingKeyringLink?
+    @State private var showReview = false
+    @State private var linkResult: String?
     @StateObject private var appSettings = AppSettings()
     
     init() {
@@ -51,6 +55,10 @@ struct TallyApp: App {
         BackgroundRefreshManager.shared.registerBackgroundTasks()
     }
     
+    private func openWebLink() {
+        if let url = URL(string: "https://tally-tracker.app/app/settings?keyring=connect") { openURL(url) }
+    }
+
     var body: some Scene {
         WindowGroup {
             AuthRootView { workspace in
@@ -59,15 +67,42 @@ struct TallyApp: App {
                         get: { !showPrivacyChoice && PrivacyPreferences().hasChosen && AuthManager.shared.offersKeyring },
                         set: { if !$0 { AuthManager.shared.dismissKeyring() } }
                     )) {
-                        Button("Continue on the web") {
-                            if let url = URL(string: "https://tally-tracker.app/app/settings?keyring=connect") {
-                                openURL(url)
+                        if AuthManager.shared.canLinkNatively {
+                            Button("Continue in Tally") {
+                                linkAccount = AuthManager.shared.currentUser?.id
                             }
                         }
+                        Button("Continue on the web") { openWebLink() }
                         Button("Not now", role: .cancel) {}
                     } message: {
-                        Text("Sign in to the same Tally account in your browser, then verify your email with Keyring. Your history and this app’s sign-in stay the same. You can also do this later in Tally’s web settings.")
+                        Text("Verify the same email with Keyring, then confirm the link. Your tallies and original sign-in stay available.")
                     }
+                    .sheet(isPresented: Binding(get: { linkAccount != nil }, set: { if !$0 { linkAccount = nil } }),
+                           onDismiss: { showReview = pendingLink != nil }) {
+                        if let id = linkAccount {
+                            NativeKeyring(linking: id, onReview: { pendingLink = $0 }) {
+                                linkAccount = nil
+                                openWebLink()
+                            }
+                        }
+                    }
+                    .alert("Link this Tally account?", isPresented: $showReview, presenting: pendingLink) { pending in
+                        Button("Link account") {
+                            pendingLink = nil
+                            Task {
+                                do {
+                                    try await pending.confirm()
+                                    linkResult = "Keyring is linked. Your tallies stay in this account."
+                                } catch { linkResult = "The link expired. Try again from Tally’s web settings." }
+                            }
+                        }
+                        Button("Cancel", role: .cancel) { pendingLink = nil }
+                    } message: { pending in
+                        Text("Add Keyring sign-in for \(pending.email)? Your original sign-in will still work.")
+                    }
+                    .alert("Keyring", isPresented: Binding(get: { linkResult != nil }, set: { if !$0 { linkResult = nil } })) {
+                        Button("OK") { linkResult = nil }
+                    } message: { Text(linkResult ?? "") }
                     .task {
                         showPrivacyChoice = !PrivacyPreferences().hasChosen &&
                             (!CommandLine.arguments.contains("--uitesting") || CommandLine.arguments.contains("--privacy-testing"))

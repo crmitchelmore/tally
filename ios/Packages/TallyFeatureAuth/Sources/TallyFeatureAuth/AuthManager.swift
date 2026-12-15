@@ -17,11 +17,13 @@ public final class AuthManager: TokenRefresher {
     public private(set) var isLocalOnlyMode = false
     public private(set) var currentUser: TallyUser?
     private var invitedAccount: String?
+    public private(set) var canLinkNatively = false
 
     private struct ProvisionResult: Decodable {
         struct Account: Decodable { let clerkId: String }
         let user: Account
         let keyringMigration: Bool?
+        let keyringNative: Bool?
     }
 
     public var offersKeyring: Bool {
@@ -326,6 +328,7 @@ public final class AuthManager: TokenRefresher {
                    result.user.clerkId == clerk?.user?.id {
                     let key = "tally.keyring.later." + result.user.clerkId
                     if (UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast) <= Date() {
+                        canLinkNatively = result.keyringNative == true
                         invitedAccount = result.user.clerkId
                     }
                 }

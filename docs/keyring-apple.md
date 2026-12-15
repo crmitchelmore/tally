@@ -1,0 +1,15 @@
+# Native Keyring on iOS
+
+Tally keeps guest data on the device. Opening the existing sign-in sheet checks capability in parallel with Clerk. No request is made for a guest launch. The native email-code flow uses the same KeyringKit sources as BeadDo, copied from keyring/apple/KeyringKit into ios/Packages/KeyringKit. The Tuist target adds no new provider dependency. Regenerate the workspace after updating the package.
+
+## Activation
+
+1. Register a confidential Tally app in Keyring with the exact callback https://tally-tracker.app/auth/keyring/callback, RS256, verified email and openid email. Approve the intended account audience. Pin its client ID in Keyring as TALLY_NATIVE_CLIENT_ID. Never ship the client secret in an app.
+2. Complete the existing Tally web and Convex setup for the same app. Keep the original sign-in working. Check the owner-only migration audience in KEYRING_MIGRATION_USERS.
+3. Set KEYRING_NATIVE_ENABLED=true for native linking. Provisioning returns keyringNative only alongside an eligible migration invitation. The original account and session must match at start, review and explicit confirmation. No user or history is copied.
+4. Test a linked account before setting KEYRING_NATIVE_LOGIN=true. This offers native sign-in for existing links. The server verifies issuer, nonce, PKCE, signed ID token, subject mapping, verified email and original account standing. A single-use 30-second Clerk ticket starts the normal app session. Accounts using a second factor continue through Clerk. A Keyring revocation alone does not end an already issued Clerk session. End those sessions in Clerk too.
+5. Disable native login and linking separately by clearing the corresponding flags. No link is removed. Tally does not yet have a signed Apple webcredentials association. Passkey login remains off for this app pending domain and signing setup.
+
+## API
+
+The existing provisioning response adds an optional boolean keyringNative. GET /auth/keyring/native returns enabled and login booleans. All native POSTs use JSON without browser cookies. Linking additionally requires the original Clerk session bearer throughout. The start action returns authorization and an encrypted transaction. The finish action takes that transaction and callback, and returns either email and a separate confirmation transaction for linking or a ticket for an already linked account. The confirm action consumes the pending link with a one-time Convex nonce and returns linked. No code, token, ticket or sealed response belongs in telemetry.

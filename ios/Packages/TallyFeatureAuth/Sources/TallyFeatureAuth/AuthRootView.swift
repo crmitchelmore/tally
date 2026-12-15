@@ -8,11 +8,11 @@ public struct AuthRootView<SignedInContent: View, SignedOutContent: View>: View 
     @Bindable private var authManager = AuthManager.shared
     @Environment(Clerk.self) private var clerk
     
-    private let signedInContent: () -> SignedInContent
+    private let signedInContent: (TallyWorkspace) -> SignedInContent
     private let signedOutContent: () -> SignedOutContent
     
     public init(
-        @ViewBuilder signedIn: @escaping () -> SignedInContent,
+        @ViewBuilder signedIn: @escaping (TallyWorkspace) -> SignedInContent,
         @ViewBuilder signedOut: @escaping () -> SignedOutContent
     ) {
         self.signedInContent = signedIn
@@ -21,17 +21,9 @@ public struct AuthRootView<SignedInContent: View, SignedOutContent: View>: View 
     
     public var body: some View {
         Group {
-            if authManager.isLoading {
-                if authManager.isLocalOnlyMode || KeychainService.shared.hasToken {
-                    signedInContent()
-                } else {
-                    signedOutContent()
-                }
-            } else if authManager.isLocalOnlyMode {
-                // No auth configured - run in local-only mode
-                signedInContent()
-            } else if authManager.isAuthenticated {
-                signedInContent()
+            if let workspace = authManager.workspace {
+                signedInContent(workspace)
+                    .id(workspace.keyPrefix)
             } else {
                 signedOutContent()
             }

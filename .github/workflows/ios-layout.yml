@@ -63,6 +63,8 @@ jobs:
           xcrun simctl bootstatus "$LAYOUT_UDID" -b
           xcodebuild test -workspace Tally.xcworkspace -scheme App \
             -destination "platform=iOS Simulator,id=$LAYOUT_UDID" -parallel-testing-enabled NO \
+            -only-testing:AppTests/GuestWorkspaceTests \
+            -only-testing:AppUITests/GuestJourneyTests \
             -only-testing:AppUITests/DesignRefreshTests \
             -only-testing:AppUITests/StoreScreenshotTests \
             -only-testing:AppUITests/PrivacyChoiceTests \

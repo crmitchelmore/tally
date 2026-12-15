@@ -3,11 +3,10 @@ import TallyDesign
 import TallyFeatureAuth
 import TallyFeatureAPIClient
 import TallyFeatureChallenges
-import ClerkKit
-import ClerkKitUI
 
 /// Settings view accessible from user profile
 struct SettingsView: View {
+    let manager: ChallengesManager
     @Environment(\.dismiss) private var dismiss
     @Bindable private var authManager = AuthManager.shared
     @EnvironmentObject private var appSettings: AppSettings
@@ -15,14 +14,11 @@ struct SettingsView: View {
     @State private var showExportSheet = false
     @State private var showImportPicker = false
     @State private var showDeleteConfirm = false
-    @State private var showMergeDialog = false
     @State private var isExporting = false
     @State private var isImporting = false
-    @State private var isSyncing = false
     @State private var exportedData: ExportDataResponse?
     @State private var alertMessage: String?
     @State private var showAlert = false
-    @State private var showLoginFlow = false
     @State private var showSignOutConfirm = false
     @State private var showDeleteAllConfirm = false
     @State private var isDeletingAll = false
@@ -88,7 +84,7 @@ struct SettingsView: View {
                     .disabled(isImporting)
                     
                     // Delete local data (only in local-only mode)
-                    if authManager.isLocalOnlyMode {
+                    if manager.isGuest {
                         Button(role: .destructive) {
                             showDeleteConfirm = true
                         } label: {
@@ -107,7 +103,7 @@ struct SettingsView: View {
                     }
 
                     // Delete all cloud data (only when authenticated)
-                    if !authManager.isLocalOnlyMode {
+                    if authManager.isAuthenticated && !manager.isGuest {
                         Button(role: .destructive) {
                             showDeleteAllConfirm = true
                         } label: {
@@ -134,7 +130,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Data")
                 } footer: {
-                    if authManager.isLocalOnlyMode {
+                    if manager.isGuest {
                         Text("Export creates a JSON file you can use to back up your local data.")
                     } else {
                         Text("Export creates a JSON file you can use to back up or transfer your data.")
@@ -143,30 +139,12 @@ struct SettingsView: View {
                 
                 // Account section - conditional based on auth state
                 Section {
-                    if authManager.isLocalOnlyMode {
-                        // Local-only mode: show login/signup button
+                    if manager.isGuest {
                         Button {
-                            Task { await handleLoginSignup() }
+                            authManager.returnToSignIn()
                         } label: {
-                            Label {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Login / Sign Up")
-                                        Text("Sync your data to the cloud")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if isSyncing {
-                                        ProgressView()
-                                    }
-                                }
-                            } icon: {
-                                Image(systemName: "person.circle")
-                                    .foregroundStyle(Color.tallyAccent)
-                            }
+                            Label("Sign in to an account", systemImage: "person.circle")
                         }
-                        .disabled(isSyncing)
                     } else if authManager.isAuthenticated {
                         // Authenticated mode: show user profile info only
                         if let user = authManager.currentUser {
@@ -218,10 +196,10 @@ struct SettingsView: View {
                 } header: {
                     Text("Account")
                 } footer: {
-                    if authManager.isLocalOnlyMode {
-                        Text("Sign in to sync your data across devices.")
+                    if manager.isGuest {
+                        Text("Guest tallies stay on this device. Choose “Continue without an account” to return to them.")
                     } else if authManager.isAuthenticated {
-                        Text("Signing out will clear all local data from this device.")
+                        Text("Your account tallies will be available when you sign back in.")
                     }
                 }
                 
@@ -282,10 +260,6 @@ struct SettingsView: View {
                     ExportShareSheet(data: data)
                 }
             }
-            .sheet(isPresented: $showLoginFlow) {
-                AuthView()
-                    .presentationDragIndicator(.visible)
-            }
             .fileImporter(
                 isPresented: $showImportPicker,
                 allowedContentTypes: [.json],
@@ -295,32 +269,12 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showPrivacyChoices) { PrivacyChoicesView() }
             .alert("Delete Local Data?", isPresented: $showDeleteConfirm) {
-                Button("Export & Delete", role: .destructive) {
-                    Task { await exportAndDeleteLocalData() }
-                }
-                Button("Delete Only", role: .destructive) {
+                Button("Delete Local Data", role: .destructive) {
                     Task { await deleteLocalData() }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Would you like to export your data before deleting? This action cannot be undone.")
-            }
-            .alert("Merge Data?", isPresented: $showMergeDialog) {
-                Button("Merge") {
-                    Task { await mergeData() }
-                }
-                Button("Start Fresh") {
-                    Task { await useServerDataOnly() }
-                }
-                Button("Cancel", role: .cancel) {
-                    authManager.clearServerDataCheck()
-                }
-            } message: {
-                if let serverData = authManager.serverDataCheckResult {
-                    Text("Your account has \(serverData.challengeCount) challenges and \(serverData.entryCount) entries. Merge with local data or start fresh?")
-                } else {
-                    Text("Choose how to handle your data.")
-                }
+                Text("This removes guest tallies and entries from this device. You can export a backup first.")
             }
             .alert("Notice", isPresented: $showAlert) {
                 Button("OK", role: .cancel) {}
@@ -333,7 +287,7 @@ struct SettingsView: View {
                     Task { await handleSignOut() }
                 }
             } message: {
-                Text("This will clear all local data from this device. Your data is safely stored in the cloud.")
+                Text("Your account tallies will be available when you sign back in.")
             }
             .alert("Delete All Data?", isPresented: $showDeleteAllConfirm) {
                 Button("Cancel", role: .cancel) {}
@@ -367,10 +321,6 @@ struct SettingsView: View {
     // MARK: - Sign Out
     
     private func handleSignOut() async {
-        // Clear local data first
-        LocalChallengeStore.shared.clearAll()
-        
-        // Then sign out
         await authManager.signOut()
         
         dismiss()
@@ -398,19 +348,16 @@ struct SettingsView: View {
             // For synced mode, export from API
             let data: ExportDataResponse
             
-            if authManager.isLocalOnlyMode {
-                let localChallenges = LocalChallengeStore.shared.loadChallenges()
-                // Note: For entries, we'd need to get them from ChallengesManager
-                // For now, we'll export just challenges in local mode
+            if manager.isGuest {
                 data = ExportDataResponse(
                     version: "1.0",
                     exportedAt: ISO8601DateFormatter().string(from: Date()),
-                    challenges: localChallenges,
-                    entries: [] // TODO: Get entries from ChallengesManager
+                    challenges: manager.challenges,
+                    entries: manager.allEntries
                 )
-            } else {
-                data = try await APIClient.shared.exportData()
-            }
+            } else if let api = manager.apiClient {
+                data = try await api.exportData()
+            } else { return }
             
             exportedData = data
             showExportSheet = true
@@ -439,16 +386,12 @@ struct SettingsView: View {
                 let jsonData = try Data(contentsOf: url)
                 let importData = try JSONDecoder().decode(ImportDataRequest.self, from: jsonData)
                 
-                if authManager.isLocalOnlyMode {
-                    // Import to local store
-                    for challenge in importData.challenges {
-                        LocalChallengeStore.shared.upsertChallenge(challenge)
-                    }
+                if manager.isGuest {
+                    manager.importGuestData(importData)
                     alertMessage = "Imported \(importData.challenges.count) challenges"
                     showAlert = true
-                } else {
-                    // Import via API
-                    let response = try await APIClient.shared.importData(importData)
+                } else if let api = manager.apiClient {
+                    let response = try await api.importData(importData)
                     alertMessage = "Imported \(response.imported.challenges) challenges and \(response.imported.entries) entries"
                     showAlert = true
                 }
@@ -464,24 +407,19 @@ struct SettingsView: View {
     }
     
     private func deleteLocalData() async {
-        LocalChallengeStore.shared.clearAll()
+        guard manager.isGuest else { return }
+        manager.clearLocalData()
         alertMessage = "All local data has been deleted"
         showAlert = true
     }
     
-    private func exportAndDeleteLocalData() async {
-        // First export
-        await exportData()
-        // Then delete
-        await deleteLocalData()
-    }
-
     private func deleteAllData() async {
         isDeletingAll = true
         defer { isDeletingAll = false }
 
         do {
-            try await APIClient.shared.deleteAllData()
+            guard let api = manager.apiClient else { return }
+            try await api.deleteAllData()
             alertMessage = "All data has been permanently deleted"
             showAlert = true
         } catch {
@@ -490,70 +428,6 @@ struct SettingsView: View {
         }
     }
     
-    private func handleLoginSignup() async {
-        isSyncing = true
-        
-        // Get local data before login
-        let localChallenges = LocalChallengeStore.shared.loadChallenges()
-        let hasLocalData = !localChallenges.isEmpty
-        
-        // Show auth flow
-        showLoginFlow = true
-        
-        // Wait a bit for auth to complete
-        // Note: In production, we'd use a proper callback
-        try? await Task.sleep(for: .seconds(2))
-        
-        // Check if auth succeeded
-        if authManager.isAuthenticated {
-            // Check if we need to merge data
-            if let serverData = authManager.serverDataCheckResult, serverData.hasData && hasLocalData {
-                showMergeDialog = true
-            } else if hasLocalData {
-                // Sync local data to server
-                do {
-                    try await authManager.syncLocalDataToServer(
-                        localChallenges: localChallenges,
-                        localEntries: [] // TODO: Get entries
-                    )
-                    LocalChallengeStore.shared.clearAll()
-                    alertMessage = "Data synced successfully"
-                    showAlert = true
-                } catch {
-                    alertMessage = "Failed to sync data: \(error.localizedDescription)"
-                    showAlert = true
-                }
-            }
-        }
-        
-        isSyncing = false
-    }
-    
-    private func mergeData() async {
-        let localChallenges = LocalChallengeStore.shared.loadChallenges()
-        
-        do {
-            try await authManager.mergeLocalAndServerData(
-                localChallenges: localChallenges,
-                localEntries: [] // TODO: Get entries
-            )
-            LocalChallengeStore.shared.clearAll()
-            authManager.clearServerDataCheck()
-            alertMessage = "Data merged successfully"
-            showAlert = true
-        } catch {
-            alertMessage = "Failed to merge data: \(error.localizedDescription)"
-            showAlert = true
-        }
-    }
-    
-    private func useServerDataOnly() async {
-        authManager.useServerDataOnly()
-        LocalChallengeStore.shared.clearAll()
-        authManager.clearServerDataCheck()
-        alertMessage = "Using server data"
-        showAlert = true
-    }
 }
 
 // MARK: - Export Share Sheet
@@ -609,5 +483,5 @@ struct ExportShareSheet: View {
 }
 
 #Preview {
-    SettingsView()
+    SettingsView(manager: ChallengesManager(workspace: .guest))
 }

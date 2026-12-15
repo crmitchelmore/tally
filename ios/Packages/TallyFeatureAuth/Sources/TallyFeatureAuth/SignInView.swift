@@ -59,7 +59,7 @@ public struct SignInView: View {
                     Button {
                         authManager.enableOfflineMode()
                     } label: {
-                        Text("Continue without account")
+                        Text("Continue without an account")
                             .font(.tallyLabelMedium)
                             .foregroundColor(.tallyInkSecondary)
                             .frame(maxWidth: .infinity)
@@ -74,7 +74,7 @@ public struct SignInView: View {
                     .accessibilityIdentifier("continue-offline-button")
                     .accessibilityHint("Use app offline without syncing")
                     
-                    Text("Your data stays on this device in offline mode.")
+                    Text("Guest tallies stay on this device. Signing in opens a separate workspace.")
                         .font(.tallyBodySmall)
                         .foregroundColor(.tallyInkTertiary)
                         .multilineTextAlignment(.center)

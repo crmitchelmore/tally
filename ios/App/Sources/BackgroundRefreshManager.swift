@@ -1,5 +1,7 @@
 import BackgroundTasks
 import Foundation
+import TallyCore
+import TallyFeatureAuth
 import TallyFeatureAPIClient
 import TallyFeatureChallenges
 
@@ -14,8 +16,6 @@ public final class BackgroundRefreshManager: @unchecked Sendable {
     /// Minimum interval between background refreshes (15 minutes)
     private let minimumRefreshInterval: TimeInterval = 15 * 60
     
-    private let localStore = LocalChallengeStore.shared
-    private let apiClient = APIClient.shared
     
     private init() {}
     
@@ -47,9 +47,6 @@ public final class BackgroundRefreshManager: @unchecked Sendable {
     // MARK: - Background Task Handler
     
     private func handleBackgroundRefresh(task: BGAppRefreshTask) {
-        // Schedule the next refresh immediately
-        scheduleBackgroundRefresh()
-        
         // Create a task to perform the refresh
         let refreshOperation = Task {
             await performDataRefresh()
@@ -70,6 +67,10 @@ public final class BackgroundRefreshManager: @unchecked Sendable {
     /// Perform the actual data refresh
     @MainActor
     private func performDataRefresh() async {
+        guard case .account(let id) = AuthManager.shared.workspace else { return }
+        scheduleBackgroundRefresh()
+        let apiClient = APIClient(accountID: id)
+        let localStore = LocalChallengeStore(keyPrefix: TallyWorkspace.account(id).keyPrefix)
         do {
             // Fetch fresh challenges from server
             let serverChallenges = try await apiClient.listChallenges(includeArchived: true)

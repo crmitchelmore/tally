@@ -6,6 +6,7 @@ public actor APIClient {
     /// Shared instance using app configuration
     public static let shared = APIClient()
     
+    private let accountID: String?
     private let session: URLSession
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
@@ -15,7 +16,8 @@ public actor APIClient {
         Configuration.apiBaseURL
     }
     
-    public init(session: URLSession = .shared) {
+    public init(session: URLSession = .shared, accountID: String? = nil) {
+        self.accountID = accountID
         self.session = session
         
         self.encoder = JSONEncoder()
@@ -51,7 +53,11 @@ public actor APIClient {
         request.setValue(PrivacyPreferences().analyticsEnabled ? "enabled" : "disabled", forHTTPHeaderField: "X-Tally-Analytics")
         
         // Add Bearer token if available
-        if let token = getAuthToken() {
+        let token = getAuthToken()
+        if let accountID, KeychainService.subject(of: token) != accountID {
+            throw APIError.notAuthenticated
+        }
+        if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         
@@ -85,6 +91,9 @@ public actor APIClient {
         // Handle error responses
         if httpResponse.statusCode >= 400 {
             if httpResponse.statusCode == 401, allowRefresh, let refreshedToken = await tokenRefresher?.refreshToken() {
+                if let accountID, KeychainService.subject(of: refreshedToken) != accountID {
+                    throw APIError.notAuthenticated
+                }
                 var retried = request
                 retried.setValue("Bearer \(refreshedToken)", forHTTPHeaderField: "Authorization")
                 return try await execute(retried, allowRefresh: false)

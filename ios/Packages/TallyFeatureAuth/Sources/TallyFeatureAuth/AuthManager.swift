@@ -37,9 +37,6 @@ public final class AuthManager: TokenRefresher {
     }
     public private(set) var error: AuthError?
     
-    /// Result of data check when transitioning from local-only to authenticated
-    public private(set) var serverDataCheckResult: ServerDataCheckResult?
-    
     /// Key for storing offline mode preference
     private static let offlineModeKey = "tally.offlineMode"
     
@@ -52,6 +49,8 @@ public final class AuthManager: TokenRefresher {
     private var clerk: Clerk { Clerk.shared }
     
     private init() {
+        // Restore the selected workspace before SwiftUI renders its first frame.
+        isLocalOnlyMode = prefersOfflineMode
         // Set global token refresher for APIClient
         TallyFeatureAPIClient.tokenRefresher = self
 
@@ -71,20 +70,23 @@ public final class AuthManager: TokenRefresher {
         let shouldSeedUITestData = CommandLine.arguments.contains("--uitesting")
         let shouldClearData = CommandLine.arguments.contains("--clear-data")
 
+        isLocalOnlyMode = prefersOfflineMode
+        let fixturePrefix = TallyWorkspace.guest.keyPrefix
+
         if shouldClearData {
             print("[AuthManager] Clearing all data for testing")
             // Clear challenges local store
-            UserDefaults.standard.removeObject(forKey: "tally.challenges.data")
-            UserDefaults.standard.removeObject(forKey: "tally.challenges.stats")
-            UserDefaults.standard.removeObject(forKey: "tally.challenges.pending")
+            UserDefaults.standard.removeObject(forKey: "\(fixturePrefix).challenges.data")
+            UserDefaults.standard.removeObject(forKey: "\(fixturePrefix).challenges.stats")
+            UserDefaults.standard.removeObject(forKey: "\(fixturePrefix).challenges.pending")
             // Clear entries local store
-            UserDefaults.standard.removeObject(forKey: "tally.entries.data")
-            UserDefaults.standard.removeObject(forKey: "tally.entries.pending")
+            UserDefaults.standard.removeObject(forKey: "\(fixturePrefix).entries.data")
+            UserDefaults.standard.removeObject(forKey: "\(fixturePrefix).entries.pending")
         }
 
         // Seed deterministic offline data for UI tests
-        if shouldSeedUITestData && !shouldClearData {
-            let hasChallenges = UserDefaults.standard.data(forKey: "tally.challenges.data") != nil
+        if shouldSeedUITestData && prefersOfflineMode && !shouldClearData {
+            let hasChallenges = UserDefaults.standard.data(forKey: "\(fixturePrefix).challenges.data") != nil
             if !hasChallenges {
                 let seedChallenges = [
                     Challenge(
@@ -157,10 +159,10 @@ public final class AuthManager: TokenRefresher {
                 let encoder = JSONEncoder()
                 encoder.keyEncodingStrategy = .convertToSnakeCase
                 if let data = try? encoder.encode(seedChallenges) {
-                    UserDefaults.standard.set(data, forKey: "tally.challenges.data")
+                    UserDefaults.standard.set(data, forKey: "\(fixturePrefix).challenges.data")
                 }
                 if let data = try? encoder.encode(seedStats) {
-                    UserDefaults.standard.set(data, forKey: "tally.challenges.stats")
+                    UserDefaults.standard.set(data, forKey: "\(fixturePrefix).challenges.stats")
                 }
             }
         }
@@ -192,7 +194,8 @@ public final class AuthManager: TokenRefresher {
             await updateAuthState()
         } catch {
             print("[AuthManager] Clerk error: \(error)")
-            self.error = .clerkError(error)
+            // A fresh launch must offer local tracking even if Clerk is unreachable.
+            if !isLocalOnlyMode, clerk.user != nil { self.error = .clerkError(error) }
             isLoading = false
         }
     }
@@ -200,6 +203,7 @@ public final class AuthManager: TokenRefresher {
     /// Enable offline/local-only mode (user choice)
     public func enableOfflineMode() {
         Analytics.identify(nil)
+        error = nil
         prefersOfflineMode = true
         isLocalOnlyMode = true
         isAuthenticated = false
@@ -207,81 +211,26 @@ public final class AuthManager: TokenRefresher {
         isLoading = false
     }
     
-    /// Disable offline mode and try to authenticate
-    /// Returns true if authentication succeeded, false if user cancelled
-    public func disableOfflineMode() async -> Bool {
+    /// Return to the normal account chooser. Guest records remain on this device.
+    public func returnToSignIn() {
         prefersOfflineMode = false
         isLocalOnlyMode = false
-        isLoading = true
-        await configure()
-        
-        // If authentication succeeded, check for server data
-        if isAuthenticated {
-            await checkServerData()
-            return true
+        error = nil
+        isLoading = false
+    }
+
+    public var workspace: TallyWorkspace? {
+        if isLocalOnlyMode { return .guest }
+        if isAuthenticated, let id = currentUser?.id { return .account(id) }
+        if isLoading, let id = KeychainService.subject(of: KeychainService.shared.retrieveToken()) {
+            return .account(id)
         }
-        return false
+        return nil
     }
-    
-    /// Check if the authenticated account has existing data on the server
-    private func checkServerData() async {
-        print("[AuthManager] Checking server for existing data...")
-        logger.info("Checking server for existing data...")
-        
-        do {
-            let challenges = try await APIClient.shared.listChallenges(includeArchived: true)
-            let entries = try await APIClient.shared.listEntries()
-            
-            let hasServerData = !challenges.isEmpty || !entries.isEmpty
-            serverDataCheckResult = ServerDataCheckResult(
-                hasData: hasServerData,
-                challengeCount: challenges.count,
-                entryCount: entries.count
-            )
-            
-            print("[AuthManager] Server has \(challenges.count) challenges, \(entries.count) entries")
-            logger.info("Server has \(challenges.count) challenges, \(entries.count) entries")
-        } catch {
-            print("[AuthManager] Failed to check server data: \(error)")
-            logger.error("Failed to check server data: \(error.localizedDescription)")
-            // Don't set error here - this is non-critical
-            serverDataCheckResult = nil
-        }
-    }
-    
-    /// Import local data to server (called when user chooses to sync local data after login)
-    /// NOTE: Not yet implemented - API endpoint and types needed
-    public func syncLocalDataToServer(localChallenges: [Challenge], localEntries: [Entry]) async throws {
-        print("[AuthManager] syncLocalDataToServer: Not yet implemented")
-        logger.warning("syncLocalDataToServer: Not yet implemented - need import API endpoint")
-        // TODO: Implement using /api/v1/data import endpoint
-        // For now, this is a no-op - data stays local until manually created on server
-    }
-    
-    /// Merge local and server data (called when user chooses to merge)
-    /// NOTE: Not yet implemented - API endpoint and types needed
-    public func mergeLocalAndServerData(localChallenges: [Challenge], localEntries: [Entry]) async throws {
-        print("[AuthManager] mergeLocalAndServerData: Not yet implemented")
-        logger.warning("mergeLocalAndServerData: Not yet implemented - need import API endpoint")
-        // TODO: Implement using /api/v1/data import endpoint
-        // For now, this is a no-op - data stays local until manually created on server
-    }
-    
-    /// Discard local data and use only server data (called when user chooses "Start Fresh")
-    public func useServerDataOnly() {
-        print("[AuthManager] Discarding local data, will use server data only")
-        logger.info("Discarding local data, will use server data only")
-        // The ChallengeStore will handle fetching server data
-        // We just need to clear the local data
-    }
-    
-    /// Clear the server data check result
-    public func clearServerDataCheck() {
-        serverDataCheckResult = nil
-    }
-    
+
     /// Update local auth state from Clerk
     public func updateAuthState() async {
+        guard !isLocalOnlyMode else { return }
         isLoading = true
         invitedAccount = nil
         
@@ -296,6 +245,7 @@ public final class AuthManager: TokenRefresher {
             
             // Sync token to Keychain and provision user BEFORE marking as authenticated
             await syncTokenAndProvisionUser()
+            guard !isLocalOnlyMode, clerk.user?.id == clerkUser.id else { return }
             isAuthenticated = true
             Analytics.identify(clerkUser.id)
             print("[AuthManager] isAuthenticated set to true")
@@ -320,7 +270,7 @@ public final class AuthManager: TokenRefresher {
         
         do {
             // Get the session token
-            if let token = try await session.getToken() {
+            if let token = try await session.getToken(), !isLocalOnlyMode, session.id == clerk.session?.id {
                 try KeychainService.shared.storeToken(token)
                 print("[AuthManager] Token stored in Keychain")
                 logger.info("Token stored in Keychain")
@@ -388,7 +338,7 @@ public final class AuthManager: TokenRefresher {
             return nil
         }
         do {
-            if let token = try await session.getToken() {
+            if let token = try await session.getToken(), !isLocalOnlyMode, session.id == clerk.session?.id {
                 logger.info("Token refreshed successfully")
                 try KeychainService.shared.storeToken(token)
                 return token
@@ -407,7 +357,6 @@ public final class AuthManager: TokenRefresher {
             isAuthenticated = false
             currentUser = nil
             Analytics.identify(nil)
-            serverDataCheckResult = nil
             KeychainService.shared.deleteToken()
             error = nil
         } catch {
@@ -454,11 +403,4 @@ public enum AuthError: Error, LocalizedError {
             return false
         }
     }
-}
-
-/// Result of checking server for existing data
-public struct ServerDataCheckResult {
-    public let hasData: Bool
-    public let challengeCount: Int
-    public let entryCount: Int
 }

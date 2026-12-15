@@ -44,6 +44,7 @@ struct TallyApp: App {
                 UserDefaults.standard.removeObject(forKey: PrivacyPreferences.choiceKey)
             } else { PrivacyPreferences().save(analytics: false, diagnostics: false) }
         }
+        LegacyWorkspace.preserve(cachedAccountID: KeychainService.subject(of: KeychainService.shared.retrieveToken()))
         Analytics.configure()
         Diagnostics.applyPrivacyChoice()
         // Clerk 1.x requires configure() before Clerk.shared is read (environment injection below).
@@ -55,9 +56,8 @@ struct TallyApp: App {
     
     var body: some Scene {
         WindowGroup {
-            AuthRootView {
-                // Signed-in content
-                AppView()
+            AuthRootView { workspace in
+                AppView(workspace: workspace)
                     .alert("Add Keyring sign-in?", isPresented: Binding(
                         get: { !showPrivacyChoice && PrivacyPreferences().hasChosen && AuthManager.shared.offersKeyring },
                         set: { if !$0 { AuthManager.shared.dismissKeyring() } }
@@ -89,7 +89,9 @@ struct TallyApp: App {
             if newPhase == .background {
                 Analytics.flush()
                 // Schedule background refresh when app goes to background
-                BackgroundRefreshManager.shared.scheduleBackgroundRefresh()
+                if AuthManager.shared.isAuthenticated && !AuthManager.shared.isLocalOnlyMode {
+                    BackgroundRefreshManager.shared.scheduleBackgroundRefresh()
+                }
             }
         }
     }

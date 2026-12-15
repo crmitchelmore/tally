@@ -26,7 +26,23 @@ async function provider(config: Config) {
   return client;
 }
 export async function begin(config: Config) {
-  const client = await provider(config);
+  return authorization(config, await provider(config));
+}
+
+// The first-party SDK accepts exactly this issuer and authorization path.
+// Start locally. Exchange still verifies live metadata and signing keys.
+export function beginNative(config: Config) {
+  const client = new oidc.Configuration(
+    {
+      issuer,
+      authorization_endpoint: issuer + "/api/auth/oauth2/authorize",
+    },
+    config.clientId,
+  );
+  return authorization(config, client);
+}
+
+async function authorization(config: Config, client: oidc.Configuration) {
   const state = oidc.randomState(),
     nonce = oidc.randomNonce(),
     verifier = oidc.randomPKCECodeVerifier();

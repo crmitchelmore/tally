@@ -1,9 +1,11 @@
+import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { api } from "../../../../../convex/_generated/api";
 import { database } from "@/lib/keyring/server";
 import { settings, seal, unseal, issuer } from "@/lib/keyring/session";
 import { offerMigration } from "@/lib/keyring/offer";
-import { begin, exchange } from "@/lib/keyring/oidc";
+import { beginNative, exchange } from "@/lib/keyring/oidc";
 
 export const dynamic = "force-dynamic";
 const reply = (body: object, status = 200) =>
@@ -14,6 +16,34 @@ const reply = (body: object, status = 200) =>
       "Referrer-Policy": "no-referrer",
     },
   });
+// Bound anonymous work per warm instance before OIDC setup and sealing.
+// The authoritative mail, proof and IP limits also apply at Keyring.
+// Only trust the platform-injected address on Vercel. Keep no raw addresses.
+const attempts = new Map<string, number>();
+let minute = -1;
+let starts = 0;
+function admitStart(req: Request, secret: string) {
+  const now = Math.floor(Date.now() / 60_000);
+  if (minute !== now) {
+    minute = now;
+    starts = 0;
+    attempts.clear();
+  }
+  if (starts >= 240) return false;
+  const address =
+    process.env.VERCEL === "1"
+      ? req.headers.get("x-vercel-forwarded-for")
+      : null;
+  const bucket = address && isIP(address) ? address : "unknown";
+  const id = createHmac("sha256", secret)
+    .update("native-start:" + now + ":" + bucket)
+    .digest("hex");
+  const used = attempts.get(id) ?? 0;
+  if (used >= 12) return false;
+  attempts.set(id, used + 1);
+  starts++;
+  return true;
+}
 function configuration(req: Request) {
   const config = settings();
   if (
@@ -63,6 +93,15 @@ export async function POST(req: Request) {
     const raw = await req.text();
     if (raw.length > 8192) throw Error();
     const { action, transaction, callback } = JSON.parse(raw);
+    if (!["start", "finish", "confirm"].includes(action)) throw Error();
+    if (action === "start" && !admitStart(req, config.secret)) {
+      const res = reply({ error: "Please wait before trying again." }, 429);
+      res.headers.set(
+        "Retry-After",
+        String(60 - (Math.floor(Date.now() / 1000) % 60)),
+      );
+      return res;
+    }
     const bearer = req.headers.get("authorization");
     const legacy = bearer?.startsWith("Bearer ") ? await auth() : null;
     const account = legacy?.userId ?? "";
@@ -79,7 +118,7 @@ export async function POST(req: Request) {
       throw Error();
     const owner = linking ? await original(account) : null;
     if (action === "start") {
-      const { url, nonce, state, verifier } = await begin(config);
+      const { url, nonce, state, verifier } = await beginNative(config);
       if (linking)
         await database(bearer!.slice(7)).mutation(
           api.users.prepareKeyringLink,

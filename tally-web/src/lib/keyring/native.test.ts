@@ -27,7 +27,10 @@ vi.mock("./server", () => ({
     throw Error("Unknown credential");
   },
 }));
-vi.mock("./oidc", () => ({ begin: mocks.begin, exchange: mocks.exchange }));
+vi.mock("./oidc", () => ({
+  beginNative: mocks.begin,
+  exchange: mocks.exchange,
+}));
 import { GET, POST } from "../../app/auth/keyring/native/route";
 
 const origin = "https://tally.example",
@@ -166,4 +169,50 @@ it("issues a short Clerk handoff only for a linked, matching account with no sec
     expiresInSeconds: 30,
   });
   expect(mocks.prepare).not.toHaveBeenCalled();
+});
+
+it("limits starts before discovery or sealing and resets the window", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
+    for (let n = 0; n < 12; n++)
+      expect((await send({ action: "start" }, false)).status).toBe(200);
+    const blocked = await send({ action: "start" }, false, {
+      "x-forwarded-for": "192.0.2.5",
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBe("60");
+    expect(mocks.begin).toHaveBeenCalledTimes(12);
+    vi.advanceTimersByTime(60000);
+    expect((await send({ action: "start" }, false)).status).toBe(200);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("starts native authorization locally with the exact SDK contract", async () => {
+  const { beginNative } =
+    await vi.importActual<typeof import("./oidc")>("./oidc");
+  const { settings } = await import("./session");
+  const outbound = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("unexpected fetch"));
+  try {
+    const { url, state, nonce, verifier } = await beginNative(settings()!);
+    expect(outbound).not.toHaveBeenCalled();
+    expect(url.origin + url.pathname).toBe(
+      issuer + "/api/auth/oauth2/authorize",
+    );
+    expect(url.searchParams.size).toBe(10);
+    expect(url.searchParams.get("redirect_uri")).toBe(
+      origin + "/auth/keyring/callback",
+    );
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("scope")).toBe("openid email");
+    expect(state).toHaveLength(43);
+    expect(nonce).toHaveLength(43);
+    expect(url.href).not.toContain(verifier);
+  } finally {
+    outbound.mockRestore();
+  }
 });

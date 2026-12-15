@@ -93,7 +93,7 @@ struct TallyApp: App {
                                 do {
                                     try await pending.confirm()
                                     linkResult = "Keyring is linked. Your tallies stay in this account."
-                                } catch { linkResult = "The link expired. Try again from Tally’s web settings." }
+                                } catch { linkResult = "Couldn’t verify the link. Check your connection and Tally’s web settings before trying again." }
                             }
                         }
                         Button("Cancel", role: .cancel) { pendingLink = nil }

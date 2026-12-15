@@ -214,7 +214,7 @@ jobs:
                 }
 
                 if (identifier === 'app.tally.ios') {
-                  const url = `/v1/bundleIds/${encodeURIComponent(bundleId.id)}/bundleIdCapabilities?limit=200`;
+                  const url = `/v1/bundleIds/${encodeURIComponent(bundleId.id)}/bundleIdCapabilities`;
                   const associated = item => item.attributes?.capabilityType === 'ASSOCIATED_DOMAINS';
                   const capabilities = await apiGet(url, jwt);
                   if (capabilities.links?.next) throw Error('Incomplete capability list');

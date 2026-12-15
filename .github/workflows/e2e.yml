@@ -127,7 +127,32 @@ jobs:
             -scheme App \
             -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.id }}' \
             -parallel-testing-enabled NO \
+            -skip-testing:AppUITests/GuestJourneyTests \
             -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      # Earlier tests persist guest mode and privacy choices. Keep the real
+      # first-launch path and run it in an isolated copy of the device type.
+      - name: Verify first launch on a new iPhone
+        working-directory: ios
+        env:
+          SOURCE_DEVICE: ${{ steps.simulator.outputs.id }}
+        run: |
+          set -euo pipefail
+          GUEST_ID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, os, subprocess, sys
+          devices = json.load(sys.stdin)["devices"]
+          runtime, device = next((r, d) for r, group in devices.items() for d in group if d["udid"] == os.environ["SOURCE_DEVICE"])
+          print(subprocess.check_output(["xcrun", "simctl", "create", "Tally first launch", device["deviceTypeIdentifier"], runtime], text=True).strip())
+          ')
+          trap 'xcrun simctl delete "$GUEST_ID"' EXIT
+          xcodebuild test-without-building \
+            -workspace Tally.xcworkspace \
+            -scheme App \
+            -destination "platform=iOS Simulator,id=$GUEST_ID" \
+            -parallel-testing-enabled NO \
+            -only-testing:AppUITests/GuestJourneyTests \
+            -resultBundlePath GuestTestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO
 
       - uses: actions/upload-artifact@v7

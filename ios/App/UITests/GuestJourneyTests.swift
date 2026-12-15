@@ -25,12 +25,18 @@ final class GuestJourneyTests: XCTestCase {
         XCTAssertTrue(total.waitForExistence(timeout: 5))
         XCTAssertEqual(total.label, "1")
         let edit = app.buttons.matching(identifier: "Edit entry").firstMatch
-        for _ in 0..<8 where !edit.isHittable {
+        // A partially visible button can report hittable while its center
+        // falls inside the home-indicator gesture region.
+        let bottom = app.frame.maxY - 64
+        for _ in 0..<8 {
+            if edit.isHittable && edit.frame.maxY < bottom { break }
             // Scroll the detail pane even when the iPad sidebar is visible.
             let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.32))
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.78))
                 .press(forDuration: 0.05, thenDragTo: top)
         }
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertLessThan(edit.frame.maxY, bottom)
         capture(app, "Local entry history")
         tap(edit)
         let increment = app.buttons["incrementButton"].firstMatch

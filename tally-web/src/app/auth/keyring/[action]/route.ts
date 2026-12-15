@@ -72,6 +72,8 @@ async function handle(req: NextRequest, { params }: Context) {
     return response({ error: "Same-origin request required" }, 403);
   const legacy = await auth();
   const legacyId = legacy.userId;
+  // Linking and failed callbacks do not establish Tally web sessions.
+  let unusedAccess: string | undefined;
   try {
     if (action === "session" && req.method === "GET") {
       if (legacyId) {
@@ -126,6 +128,8 @@ async function handle(req: NextRequest, { params }: Context) {
       }
       const res = NextResponse.redirect(url, { status: 303, headers });
       clear(res, pendingName);
+      const prior = await browserSession(req.cookies.get(sessionName)?.value);
+      unusedAccess = prior?.access;
       clear(res, sessionName);
       res.cookies.set(
         flowName,
@@ -165,6 +169,7 @@ async function handle(req: NextRequest, { params }: Context) {
         nonce: flow.nonce,
         verifier: flow.verifier,
       });
+      unusedAccess = identity.access;
       const db = database(identity.token);
       if (legacyId) {
         if ((await originalAccount(legacyId)) !== identity.email)
@@ -207,6 +212,7 @@ async function handle(req: NextRequest, { params }: Context) {
         ),
         { ...cookieOptions, maxAge: ttl },
       );
+      unusedAccess = undefined;
       return res;
     }
     if (action === "confirm" && req.method === "POST" && legacyId) {
@@ -247,6 +253,8 @@ async function handle(req: NextRequest, { params }: Context) {
     clear(res, flowName);
     clear(res, pendingName);
     return res;
+  } finally {
+    if (unusedAccess) await revoke(config, unusedAccess).catch(() => undefined);
   }
 }
 export { handle as GET, handle as POST };

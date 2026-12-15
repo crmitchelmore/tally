@@ -1,258 +1,181 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-
-interface SessionInfo {
-  id: string;
-  deviceName: string;
-  browser: string;
-  os: string;
-  lastSyncAt: string;
-  isCurrent: boolean;
-  isOnline: boolean;
-}
-
-/**
- * Get device/browser info from user agent
- */
-function getDeviceInfo(): { deviceName: string; browser: string; os: string } {
-  if (typeof window === "undefined") {
-    return { deviceName: "Unknown", browser: "Unknown", os: "Unknown" };
-  }
-
-  const ua = navigator.userAgent;
-  
-  // Detect OS
-  let os = "Unknown";
-  if (ua.includes("Windows")) os = "Windows";
-  else if (ua.includes("Mac")) os = "macOS";
-  else if (ua.includes("Linux")) os = "Linux";
-  else if (ua.includes("Android")) os = "Android";
-  else if (ua.includes("iPhone") || ua.includes("iPad")) os = "iOS";
-
-  // Detect browser
-  let browser = "Unknown";
-  if (ua.includes("Firefox")) browser = "Firefox";
-  else if (ua.includes("Edg")) browser = "Edge";
-  else if (ua.includes("Chrome")) browser = "Chrome";
-  else if (ua.includes("Safari")) browser = "Safari";
-
-  // Determine device name
-  let deviceName = "Desktop";
-  if (/Mobile|Android|iPhone/i.test(ua)) deviceName = "Mobile";
-  else if (/iPad|Tablet/i.test(ua)) deviceName = "Tablet";
-  
-  deviceName = `${deviceName} (${os})`;
-
-  return { deviceName, browser, os };
-}
-
-/**
- * Get or create a persistent session ID
- */
-function getSessionId(): string {
-  if (typeof window === "undefined") return "";
-  
-  let sessionId = localStorage.getItem("tally-session-id");
-  if (!sessionId) {
-    sessionId = `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-    localStorage.setItem("tally-session-id", sessionId);
-  }
-  return sessionId;
-}
-
-/**
- * Get last sync timestamp
- */
-function getLastSyncTime(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("tally-last-sync");
-}
-
-/**
- * Set last sync timestamp
- */
-function setLastSyncTime(): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem("tally-last-sync", new Date().toISOString());
-}
-
-/**
- * Format relative time
- */
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins} minute${diffMins === 1 ? "" : "s"} ago`;
-  if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`;
-  if (diffDays < 7) return `${diffDays} day${diffDays === 1 ? "" : "s"} ago`;
-  return date.toLocaleDateString();
-}
+import { useEffect, useState } from "react";
 
 export interface SessionsSyncProps {
   className?: string;
+  keyring?: boolean;
 }
 
-/**
- * Sessions & Sync section for settings page.
- * Shows current session info and sync status.
- */
-export function SessionsSync({ className = "" }: SessionsSyncProps) {
-  const [currentSession, setCurrentSession] = useState<SessionInfo | null>(null);
-  const [isOnline, setIsOnline] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+type Session = {
+  id: string;
+  current: boolean;
+  device: string;
+  client: string | null;
+  signedIn: number | null;
+  lastActive: number | null;
+  expires: number;
+};
 
-  // Initialize session info
+const dates = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const stamp = (value: number | null) =>
+  value ? dates.format(value) : "Unknown";
+
+export function SessionsSync({
+  className = "",
+  keyring = false,
+}: SessionsSyncProps) {
+  const provider = keyring ? "keyring" : "clerk";
+  const url = "/auth/keyring/sessions?provider=" + provider;
+  const [rows, setRows] = useState<Session[]>([]);
+  const [version, refresh] = useState(0);
+  const [error, fail] = useState(false);
+  const [message, say] = useState("");
+  const [busy, wait] = useState(false);
   useEffect(() => {
-    const deviceInfo = getDeviceInfo();
-    const sessionId = getSessionId();
-    const lastSync = getLastSyncTime();
-
-    setCurrentSession({
-      id: sessionId,
-      deviceName: deviceInfo.deviceName,
-      browser: deviceInfo.browser,
-      os: deviceInfo.os,
-      lastSyncAt: lastSync || new Date().toISOString(),
-      isCurrent: true,
-      isOnline: navigator.onLine,
-    });
-
-    // Track online/offline status
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-    
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    setIsOnline(navigator.onLine);
-
-    // Set initial sync time if not set
-    if (!lastSync) {
-      setLastSyncTime();
-    }
-
+    const controller = new AbortController();
+    const update = () => refresh((v) => v + 1);
+    void fetch(url, { cache: "no-store", signal: controller.signal })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        if (data.provider !== provider || !data.sessions?.[0]?.current)
+          throw Error();
+        if (!controller.signal.aborted) {
+          setRows(data.sessions);
+          fail(false);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setRows([]);
+          fail(true);
+        }
+      });
+    window.addEventListener("focus", update);
+    window.addEventListener("online", update);
+    const timer = setInterval(() => {
+      if (!document.hidden) update();
+    }, 60000);
     return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
+      controller.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("online", update);
     };
-  }, []);
+  }, [url, provider, version]);
 
-  // Manual sync trigger
-  const handleSync = useCallback(async () => {
-    setSyncing(true);
+  async function end(item?: Session) {
+    const name = item
+      ? [item.device, item.client, stamp(item.signedIn)]
+          .filter(Boolean)
+          .join(" · ")
+      : "all other sessions in this list";
+    if (!confirm("Sign out " + name + "? This session stays signed in."))
+      return;
+    wait(true);
     try {
-      // Trigger a data refresh by calling the stats endpoint
-      await fetch("/api/v1/stats");
-      setLastSyncTime();
-      setCurrentSession((prev) =>
-        prev ? { ...prev, lastSyncAt: new Date().toISOString() } : null
-      );
-    } catch (error) {
-      console.error("Sync failed:", error);
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current: rows[0].id,
+          target: item?.id ?? "others",
+        }),
+      });
+      if (!r.ok || !(await r.json()).ok) throw Error();
+      say(item ? "Session signed out." : "Other sessions signed out.");
+    } catch {
+      say("Couldn’t confirm every sign-out. Check the list and try again.");
     } finally {
-      setSyncing(false);
+      refresh((v) => v + 1);
+      wait(false);
     }
-  }, []);
-
-  if (!currentSession) {
-    return (
-      <div className={`bg-surface border border-border rounded-2xl p-6 animate-pulse ${className}`}>
-        <div className="h-6 w-32 bg-border/50 rounded mb-4" />
-        <div className="h-20 bg-border/50 rounded" />
-      </div>
-    );
   }
 
   return (
-    <section className={`bg-surface border border-border rounded-2xl p-6 ${className}`}>
-      <h2 className="text-lg font-semibold text-ink mb-4">Sessions & Sync</h2>
-
-      {/* Current session */}
-      <div className="space-y-4">
-        <div className="flex items-start justify-between p-4 rounded-xl bg-paper border border-border">
-          <div className="flex items-start gap-3">
-            {/* Device icon */}
-            <div className="w-10 h-10 rounded-full bg-accent/10 flex items-center justify-center text-accent flex-shrink-0">
-              {currentSession.deviceName.includes("Mobile") ? (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                </svg>
-              ) : currentSession.deviceName.includes("Tablet") ? (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                </svg>
-              ) : (
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-              )}
-            </div>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="font-medium text-ink">{currentSession.deviceName}</p>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-accent/10 text-accent">
-                  This device
-                </span>
-              </div>
-              <p className="text-sm text-muted">{currentSession.browser}</p>
-              <p className="text-xs text-muted mt-1">
-                Last synced: {formatRelativeTime(currentSession.lastSyncAt)}
-              </p>
-            </div>
-          </div>
-
-          {/* Sync status indicator */}
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isOnline ? "bg-success" : "bg-warning"
-              }`}
-              title={isOnline ? "Online" : "Offline"}
-            />
-            <span className="text-xs text-muted">
-              {isOnline ? "Up to date" : "Offline"}
-            </span>
-          </div>
-        </div>
-
-        {/* Sync button */}
+    <section
+      className={`bg-surface border border-border rounded-2xl p-5 space-y-3 ${className}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-ink">Active sessions</h2>
         <button
-          onClick={handleSync}
-          disabled={syncing || !isOnline}
-          className="w-full px-4 py-3 rounded-xl border border-border text-ink hover:bg-border/30 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
+          className="min-h-11 px-2 underline"
+          onClick={() => refresh((v) => v + 1)}
         >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-medium">Sync Now</p>
-              <p className="text-sm text-muted">
-                {syncing ? "Syncing..." : "Force sync your data across devices"}
-              </p>
-            </div>
-            {syncing ? (
-              <svg className="w-5 h-5 animate-spin text-accent" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-              </svg>
-            ) : (
-              <svg className="w-5 h-5 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            )}
-          </div>
+          Refresh
         </button>
-
-        {/* Info text */}
-        <p className="text-xs text-muted">
-          Your data syncs automatically when you&apos;re online. Use Sync Now if you need to ensure all changes are saved.
-        </p>
       </div>
+      <p className="text-sm text-muted">
+        {keyring
+          ? "Tally web access through Keyring. Mobile and original Tally sign-ins use Clerk and stay signed in."
+          : "Tally sessions through Clerk, including mobile. Keyring web sessions stay signed in."}
+      </p>
+      {rows.map((row) => (
+        <div
+          key={row.id}
+          className="flex flex-wrap items-center gap-3 rounded-xl bg-paper border border-border p-4"
+        >
+          <svg
+            className="size-6 text-accent"
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            fill="none"
+          >
+            {/Mobile|Android|iPhone|iPad/.test(row.device) ? (
+              <path d="M7 2h10v20H7zM11 19h2" />
+            ) : (
+              <path d="M2 4h20v13H2zM12 17v4M7 21h10" />
+            )}
+          </svg>
+          <div className="flex-1 min-w-40">
+            <strong>{row.device}</strong>{" "}
+            {row.current && (
+              <span className="inline-block rounded-full bg-accent/10 text-accent px-2 py-1 text-xs">
+                This device
+              </span>
+            )}
+            {row.client && <p className="text-sm">{row.client}</p>}
+            <div className="mt-1 text-xs text-muted">
+              <p>Signed in {stamp(row.signedIn)}</p>
+              <p>Last active {stamp(row.lastActive)}</p>
+              <p>Expires {stamp(row.expires)}</p>
+            </div>
+          </div>
+          {!row.current && (
+            <button
+              className="min-h-11 px-2 underline"
+              aria-label={`Sign out ${row.device} ${stamp(row.signedIn)}`}
+              disabled={busy}
+              onClick={() => end(row)}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+      ))}
+      {rows.length > 1 && (
+        <button
+          className="min-h-11 w-full rounded-xl border border-border font-medium"
+          disabled={busy}
+          onClick={() => end()}
+        >
+          Sign out all other sessions
+        </button>
+      )}
+      <p role="status" className="text-sm">
+        {error
+          ? "Couldn’t check sessions. Refresh or sign in again."
+          : message || (!rows.length && "Checking sessions…")}
+      </p>
+      <p className="text-xs text-muted">
+        Devices may keep cached data. Activity doesn’t confirm a data sync.
+      </p>
     </section>
   );
 }

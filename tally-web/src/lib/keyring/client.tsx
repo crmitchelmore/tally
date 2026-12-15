@@ -126,7 +126,10 @@ export function Connection({
       <h2 className="text-lg font-semibold text-ink">Keyring</h2>
       {linked ? (
         <p className="mt-2 text-muted">
-          Connected. Your existing Tally sign-in still works.
+          Connected. Your existing Tally sign-in still works.{" "}
+          <a className="inline-block underline underline-offset-4" href="https://tally.mitchelmore.uk/" rel="noreferrer">
+            Manage Tally passkeys
+          </a>
         </p>
       ) : (
         <>

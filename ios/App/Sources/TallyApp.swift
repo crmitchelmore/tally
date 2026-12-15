@@ -39,6 +39,7 @@ struct TallyApp: App {
     @State private var pendingLink: PendingKeyringLink?
     @State private var showReview = false
     @State private var linkResult: String?
+    @State private var linkSucceeded = false
     @StateObject private var appSettings = AppSettings()
     
     init() {
@@ -92,8 +93,12 @@ struct TallyApp: App {
                             Task {
                                 do {
                                     try await pending.confirm()
+                                    linkSucceeded = true
                                     linkResult = "Keyring is linked. Your tallies stay in this account."
-                                } catch { linkResult = "Couldn’t verify the link. Check your connection and Tally’s web settings before trying again." }
+                                } catch {
+                                    linkSucceeded = false
+                                    linkResult = "Couldn’t verify the link. Check your connection and Tally’s web settings before trying again."
+                                }
                             }
                         }
                         Button("Cancel", role: .cancel) { pendingLink = nil }
@@ -101,7 +106,12 @@ struct TallyApp: App {
                         Text("Add Keyring sign-in for \(pending.email)? Your original sign-in will still work.")
                     }
                     .alert("Keyring", isPresented: Binding(get: { linkResult != nil }, set: { if !$0 { linkResult = nil } })) {
-                        Button("OK") { linkResult = nil }
+                        if linkSucceeded {
+                            Button("Manage Tally passkeys") {
+                                if let url = URL(string: "https://tally.mitchelmore.uk/") { openURL(url) }
+                            }
+                        }
+                        Button("Done", role: .cancel) { linkResult = nil }
                     } message: { Text(linkResult ?? "") }
                     .task {
                         showPrivacyChoice = !PrivacyPreferences().hasChosen &&

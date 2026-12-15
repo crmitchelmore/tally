@@ -1,5 +1,6 @@
 "use client";
 
+import { KeyringLogin } from "@/lib/keyring/client";
 import { SignIn } from "@clerk/nextjs";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -11,6 +12,7 @@ export default function SignInPage() {
   
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-paper px-4">
+      <KeyringLogin/>
       <SignIn
         appearance={{
           options: {

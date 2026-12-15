@@ -8,6 +8,7 @@ import { rejectCrossOrigin } from "../_lib/origin";
 export async function DELETE(request: Request) {
   const identity = await requireAuth();
   if (isAuthError(identity)) return identity.response;
+  if(identity.keyring)return NextResponse.json({error:"Use the original Tally sign-in to delete this account."},{status:403});
   const crossOrigin = rejectCrossOrigin(request);
   if (crossOrigin) return crossOrigin;
   try {

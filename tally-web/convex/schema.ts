@@ -34,6 +34,11 @@ export default defineSchema({
   // Users table
   users: defineTable({
     clerkId: v.string(),
+    // Additive migration. Clerk IDs remain stable internal owner keys, even after linking.
+    keyringSubject: v.optional(v.string()),
+    keyringLinkedAt: v.optional(v.number()),
+    pendingLinkNonce: v.optional(v.string()),
+    pendingLinkUntil: v.optional(v.number()),
     email: v.string(),
     name: v.string(),
     createdAt: v.number(),
@@ -81,7 +86,9 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
     deletedBy: v.optional(v.string()),
   })
-    .index("by_clerk_id", ["clerkId"]),
+    .index("by_clerk_id", ["clerkId"])
+    .index("by_keyring_subject", ["keyringSubject"])
+    .index("by_link_nonce", ["pendingLinkNonce"]),
 
   // Challenges table
   challenges: defineTable({

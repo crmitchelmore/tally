@@ -1,11 +1,10 @@
+import { requireAccount } from "./access";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 
 async function signedIn(ctx: QueryCtx) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new Error("Authentication required");
-  return identity.subject;
+  return requireAccount(ctx);
 }
 
 async function moderator(ctx: QueryCtx) {

@@ -1,3 +1,4 @@
+import {activeKeyring} from "@/lib/keyring/server";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { authenticatedClient } from "../_lib/convex-server";
@@ -6,7 +7,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 const response = (body: unknown, status = 200) => NextResponse.json(body, {status, headers:{"Cache-Control":"no-store", "Pragma":"no-cache"}});
 async function authorize(request: Request, write = false) {
-  if (!(await auth()).userId) return response({error:"Sign in to manage API keys"},401);
+  if (!(await auth()).userId && (request.headers.has("authorization") || !(await activeKeyring()))) return response({error:"Sign in to manage API keys"},401);
   if (write && request.headers.get("origin") !== new URL(request.url).origin) return response({error:"Same-origin request required"},403);
   return null;
 }

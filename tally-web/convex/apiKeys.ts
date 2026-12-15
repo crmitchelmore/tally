@@ -1,3 +1,4 @@
+import { requireAccount } from "./access";
 import { v, ConvexError } from "convex/values";
 import { query, mutation, type QueryCtx } from "./_generated/server";
 import { toApiFormat as entryFormat, insertEntry } from "./entries";
@@ -6,9 +7,8 @@ import { validateCreateEntry } from "../src/app/api/v1/_lib/validate";
 
 export const scope = v.union(v.literal("challenges:read"), v.literal("entries:write"));
 async function owner(ctx: QueryCtx) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) throw new ConvexError({ code: "UNAUTHORIZED" });
-  return identity.subject;
+  if (!(await ctx.auth.getUserIdentity())) throw new ConvexError({ code: "UNAUTHORIZED" });
+  return requireAccount(ctx);
 }
 export const create = mutation({
   args: { name: v.string(), digest: v.string(), prefix: v.string(), scopes: v.array(scope) },

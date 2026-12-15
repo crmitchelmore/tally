@@ -3,6 +3,7 @@
  * Uses fetchQuery and fetchMutation for server-side calls
  */
 
+import {activeKeyring} from "@/lib/keyring/server";
 import { auth } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
 import { ConvexHttpClient } from "convex/browser";
@@ -19,7 +20,7 @@ export async function authenticatedClient() {
   const session = await auth();
   const token = session.userId
     ? await session.getToken()
-    : (await headers()).get("authorization")?.replace(/^Bearer /, "");
+    : (await headers()).get("authorization")?.replace(/^Bearer /, "") ?? (await activeKeyring())?.token;
   if (!token) throw new Error("Authentication required");
   const client = new ConvexHttpClient(process.env.NEXT_PUBLIC_CONVEX_URL!);
   client.setAuth(token);

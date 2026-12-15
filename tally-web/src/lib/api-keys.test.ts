@@ -8,7 +8,7 @@ import { validateCreateEntry } from "../app/api/v1/_lib/validate";
 const modules = import.meta.glob("../../convex/**/*.{ts,js}");
 const goal = {name:"Mobility",target:100,timeframeType:"year" as const,startDate:"2026-01-01",endDate:"2026-12-31",color:"#FF4747",icon:"tally",isPublic:false};
 async function fixture(scopes: ("challenges:read" | "entries:write")[] = ["challenges:read","entries:write"]) {
-  const t = convexTest(schema, modules), alice = t.withIdentity({subject:"alice"}), bob = t.withIdentity({subject:"bob"});
+  const t = convexTest(schema, modules), alice = t.withIdentity({issuer:"https://clerk.tally-tracker.app",subject:"alice"}), bob = t.withIdentity({issuer:"https://clerk.tally-tracker.app",subject:"bob"});
   const challenge = await alice.mutation(api.challenges.create,{...goal,userId:"alice"});
   const other = await bob.mutation(api.challenges.create,{...goal,userId:"bob"});
   const {digest,prefix} = generateKey();

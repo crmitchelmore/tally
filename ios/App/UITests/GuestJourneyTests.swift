@@ -34,14 +34,21 @@ final class GuestJourneyTests: XCTestCase {
         capture(app, "Local entry history")
         tap(edit)
         app.replaceText(in: app.textFields["countInput"].firstMatch, with: "7")
-        tap(app.navigationBars["Edit Entry"].buttons["Save"])
+        app.dismissSoftwareKeyboardIfPossible()
+        let editSheet = app.navigationBars["Edit Entry"]
+        tap(editSheet.buttons["Save"])
+        XCTAssertTrue(editSheet.waitForNonExistence(timeout: 5))
 
         app.terminate()
         app.launch()
         XCTAssertTrue(row.waitForExistence(timeout: 12))
         XCTAssertTrue(row.label.contains("7 of 500"), row.label)
         tap(app.buttons["Profile"].firstMatch)
-        tap(app.buttons["Sign in to an account"])
+        let accountChoice = app.buttons["Sign in to an account"]
+        for _ in 0..<4 where !accountChoice.isHittable {
+            app.collectionViews.firstMatch.swipeUp()
+        }
+        tap(accountChoice)
         XCTAssertTrue(app.buttons["sign-in-button"].waitForExistence(timeout: 5))
         tap(guest)
         XCTAssertTrue(row.waitForExistence(timeout: 5))

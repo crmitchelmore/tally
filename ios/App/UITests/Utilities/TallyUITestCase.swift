@@ -64,6 +64,17 @@ class TallyUITestCase: XCTestCase {
 }
 
 extension XCUIApplication {
+    /// On iPad the floating sheet moves when the software keyboard closes.
+    /// Settle it before XCTest resolves the save button's tap coordinates.
+    func dismissSoftwareKeyboardIfPossible() {
+        let hide = keyboards.buttons["Hide keyboard"].firstMatch
+        if hide.exists && hide.isHittable {
+            hide.tap()
+            let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == false"), object: hide)
+            _ = XCTWaiter.wait(for: [hidden], timeout: 5)
+        }
+    }
+
     func replaceText(in field: XCUIElement, with text: String, file: StaticString = #filePath, line: UInt = #line) {
         guard field.waitForExistence(timeout: 5) else {
             XCTFail("Text field did not appear", file: file, line: line)

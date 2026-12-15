@@ -54,6 +54,7 @@ jobs:
           echo "LAYOUT_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
       - name: Generate app
+        id: generate
         env:
           # Exercise local tracking with both Tally and Clerk unreachable.
           TUIST_API_BASE_URL: http://127.0.0.1:1
@@ -73,7 +74,7 @@ jobs:
             -only-testing:AppUITests/PrivacyChoiceTests \
             -resultBundlePath layout.xcresult IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO
       - name: Verify fresh guest launch on the App Review iPad model
-        if: matrix.device == 'iPad Pro 13-inch (M5)'
+        if: '!cancelled() && steps.generate.outcome == ''success'' && matrix.device == ''iPad Pro 13-inch (M5)'''
         env:
           SIMULATOR_RUNTIME: ${{ matrix.runtime }}
         run: |
@@ -84,7 +85,8 @@ jobs:
           xcrun simctl bootstatus "$GUEST_UDID" -b
           xcodebuild test-without-building -workspace Tally.xcworkspace -scheme App \
             -destination "platform=iOS Simulator,id=$GUEST_UDID" -parallel-testing-enabled NO \
-            -only-testing:AppUITests/GuestJourneyTests -resultBundlePath guest.xcresult
+            -only-testing:AppUITests/GuestJourneyTests -resultBundlePath guest.xcresult \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO
       - name: Export screenshots
         if: always()
         run: |

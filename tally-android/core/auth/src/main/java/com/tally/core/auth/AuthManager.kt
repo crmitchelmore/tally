@@ -159,6 +159,13 @@ class AuthManager(
         _authState.value = AuthState.SignedOut
     }
 
+    fun dismissKeyring(user: TallyUser) {
+        val state = _authState.value as? AuthState.SignedIn ?: return
+        if (state.user.clerkId != user.clerkId) return
+        prefs.edit().putLong("keyring.later." + user.clerkId, System.currentTimeMillis() + 604800000L).apply()
+        _authState.value = state.copy(user = state.user.copy(offerKeyring = false))
+    }
+
     fun getToken(): String? = tokenStorage.getToken()
 
     /**
@@ -196,7 +203,10 @@ class AuthManager(
             if (responseCode in 200..299) {
                 val responseBody = connection.inputStream.bufferedReader().readText()
                 val response = json.decodeFromString<AuthUserResponse>(responseBody)
-                response.user
+                val offer = responseCode == 200 && response.keyringMigration &&
+                    apiBaseUrl == "https://tally-tracker.app" &&
+                    prefs.getLong("keyring.later." + response.user.clerkId, 0) <= System.currentTimeMillis()
+                response.user.copy(offerKeyring = offer)
             } else {
                 val errorBody = connection.errorStream?.bufferedReader()?.readText() ?: "no body"
                 Log.e("TallyAuth", "provisionUser: $responseCode: $errorBody")

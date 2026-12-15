@@ -34,6 +34,7 @@ class AppSettings: ObservableObject {
 @main
 struct TallyApp: App {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @State private var showPrivacyChoice = false
     @StateObject private var appSettings = AppSettings()
     
@@ -57,6 +58,19 @@ struct TallyApp: App {
             AuthRootView {
                 // Signed-in content
                 AppView()
+                    .alert("Add Keyring sign-in?", isPresented: Binding(
+                        get: { !showPrivacyChoice && PrivacyPreferences().hasChosen && AuthManager.shared.offersKeyring },
+                        set: { if !$0 { AuthManager.shared.dismissKeyring() } }
+                    )) {
+                        Button("Continue on the web") {
+                            if let url = URL(string: "https://tally-tracker.app/app/settings?keyring=connect") {
+                                openURL(url)
+                            }
+                        }
+                        Button("Not now", role: .cancel) {}
+                    } message: {
+                        Text("Sign in to the same Tally account in your browser, then verify your email with Keyring. Your history and this app’s sign-in stay the same. You can also do this later in Tally’s web settings.")
+                    }
             } signedOut: {
                 // Signed-out content
                 SignInView()

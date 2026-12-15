@@ -74,7 +74,11 @@ export default async function middleware(req: NextRequest) {
         }
         // Pages redirect to sign-in
         const signInUrl = new URL("/sign-in", request.url);
-        signInUrl.searchParams.set("redirect_url", pathname);
+        if (pathname === "/app/settings" && request.nextUrl.searchParams.get("keyring") === "connect") {
+          signInUrl.searchParams.set("force_redirect_url", "/app/settings?keyring=connect");
+        } else {
+          signInUrl.searchParams.set("redirect_url", pathname);
+        }
         return NextResponse.redirect(signInUrl);
       }
     }

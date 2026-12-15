@@ -13,7 +13,8 @@ data class TallyUser(
     val name: String? = null,
     val avatarUrl: String? = null,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    @kotlinx.serialization.Transient val offerKeyring: Boolean = false
 )
 
 /**
@@ -21,5 +22,6 @@ data class TallyUser(
  */
 @Serializable
 data class AuthUserResponse(
-    val user: TallyUser
+    val user: TallyUser,
+    val keyringMigration: Boolean = false
 )

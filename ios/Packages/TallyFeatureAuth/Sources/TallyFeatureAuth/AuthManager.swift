@@ -16,6 +16,25 @@ public final class AuthManager: TokenRefresher {
     public private(set) var isAuthenticated = false
     public private(set) var isLocalOnlyMode = false
     public private(set) var currentUser: TallyUser?
+    private var invitedAccount: String?
+
+    private struct ProvisionResult: Decodable {
+        struct Account: Decodable { let clerkId: String }
+        let user: Account
+        let keyringMigration: Bool?
+    }
+
+    public var offersKeyring: Bool {
+        guard isAuthenticated, !isLoading, !isLocalOnlyMode,
+              let id = invitedAccount, currentUser?.id == id else { return false }
+        return true
+    }
+
+    public func dismissKeyring() {
+        guard let id = invitedAccount else { return }
+        UserDefaults.standard.set(Date().addingTimeInterval(7 * 86400), forKey: "tally.keyring.later." + id)
+        invitedAccount = nil
+    }
     public private(set) var error: AuthError?
     
     /// Result of data check when transitioning from local-only to authenticated
@@ -169,9 +188,7 @@ public final class AuthManager: TokenRefresher {
         
         do {
             // Clerk.configure(publishableKey:) runs at app launch (TallyApp.init).
-            print("[AuthManager] Loading Clerk client...")
             _ = try await clerk.refreshClient()
-            print("[AuthManager] Clerk loaded, session: \(clerk.session?.id ?? "nil"), user: \(clerk.user?.id ?? "nil")")
             await updateAuthState()
         } catch {
             print("[AuthManager] Clerk error: \(error)")
@@ -266,10 +283,9 @@ public final class AuthManager: TokenRefresher {
     /// Update local auth state from Clerk
     public func updateAuthState() async {
         isLoading = true
-        print("[AuthManager] updateAuthState called")
+        invitedAccount = nil
         
         if let clerkUser = clerk.user {
-            print("[AuthManager] Found clerk user: \(clerkUser.id)")
             currentUser = TallyUser(
                 id: clerkUser.id,
                 email: clerkUser.primaryEmailAddress?.emailAddress,
@@ -305,8 +321,6 @@ public final class AuthManager: TokenRefresher {
         do {
             // Get the session token
             if let token = try await session.getToken() {
-                print("[AuthManager] Got token from Clerk: \(String(token.prefix(20)))...")
-                logger.info("Got token from Clerk: \(String(token.prefix(20)))...")
                 try KeychainService.shared.storeToken(token)
                 print("[AuthManager] Token stored in Keychain")
                 logger.info("Token stored in Keychain")
@@ -344,9 +358,15 @@ public final class AuthManager: TokenRefresher {
             if let httpResponse = response as? HTTPURLResponse {
                 print("[AuthManager] Provision response: \(httpResponse.statusCode)")
                 logger.info("Provision response: \(httpResponse.statusCode)")
-                if let body = String(data: data, encoding: .utf8) {
-                    print("[AuthManager] Response body: \(body)")
-                    logger.debug("Response body: \(body)")
+                if httpResponse.statusCode == 200,
+                   Configuration.apiBaseURL == "https://tally-tracker.app",
+                   let result = try? JSONDecoder().decode(ProvisionResult.self, from: data),
+                   result.keyringMigration == true, result.user.clerkId == currentUser?.id,
+                   result.user.clerkId == clerk.user?.id {
+                    let key = "tally.keyring.later." + result.user.clerkId
+                    if (UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast) <= Date() {
+                        invitedAccount = result.user.clerkId
+                    }
                 }
                 if !(200...299).contains(httpResponse.statusCode) {
                     self.error = .provisionFailed(httpResponse.statusCode)

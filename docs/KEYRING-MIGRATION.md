@@ -24,3 +24,9 @@ This is an additive web migration. The feature is disabled unless configured. Ex
 Unset `KEYRING_ENABLED` and redeploy the web app. Remove the matching entry from the audience map and redeploy auth config if immediate shutdown of that provider is required. Pause the Keyring client. Keep the additive fields intact. No history or IDs need rewriting. Existing Clerk sign-in remains the recovery route.
 
 A main-branch merge triggers production workflows. Follow AGENTS.md, verify internal Alpha delivery for a releasable change and obtain separate approval for stable distribution.
+
+## Sign-in invitation
+
+After enabling the owner pilot, set the server-only Vercel variable `KEYRING_MIGRATION_USERS` to a comma-separated list of invited original Clerk user IDs. Use `all` only when the Keyring client also admits the full audience. Unset it to stop invitations without affecting existing links. Invitations are UI guidance only. The existing provider, consent, callback and account checks control access.
+
+The existing authenticated provisioning request may offer migration to a verified, active, unlinked returning user. A new profile, disabled deployment, offline mode, or failed status check gives no invitation. A dismissal suppresses the prompt on that device for seven days per account. Settings remains available. iOS and Android open the fixed Tally web settings URL without a credential or identifier. Check the email in the web prompt and switch browser accounts first if necessary. The original app login remains in place. Never sign a person in or confirm a link based on the mobile handoff URL.

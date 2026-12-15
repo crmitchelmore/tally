@@ -6,6 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalUriHandler
 import app.tally.core.telemetry.PrivacyTelemetry
 import com.tally.app.ui.PrivacyChoices
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +52,28 @@ class MainActivity : ComponentActivity() {
                 // Initialize auth on first composition
                 LaunchedEffect(Unit) {
                     authManager.initialize()
+                }
+
+                val signedIn = authState as? AuthState.SignedIn
+                if (!showPrivacy && signedIn != null && signedIn.user.offerKeyring) {
+                    val browser = LocalUriHandler.current
+                    val dismiss = { authManager.dismissKeyring(signedIn.user) }
+                    AlertDialog(
+                        onDismissRequest = dismiss,
+                        title = { Text("Add Keyring sign-in?") },
+                        text = { Text("Sign in to the same Tally account in your browser, then verify your email with Keyring. Your history and this app’s sign-in stay the same. You can also do this later in Tally’s web settings.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                try {
+                                    browser.openUri("https://tally-tracker.app/app/settings?keyring=connect")
+                                    dismiss()
+                                } catch (_: IllegalArgumentException) {
+                                    android.widget.Toast.makeText(this@MainActivity, "Open Tally settings in a browser to connect Keyring.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }) { Text("Continue on the web") }
+                        },
+                        dismissButton = { TextButton(onClick = dismiss) { Text("Not now") } }
+                    )
                 }
 
                 when (val state = authState) {

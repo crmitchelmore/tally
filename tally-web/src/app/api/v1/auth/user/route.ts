@@ -1,4 +1,7 @@
-import { auth, currentUser, clerkClient, verifyToken } from "@clerk/nextjs/server";
+import { offerMigration } from "@/lib/keyring/offer";
+import { authenticatedClient } from "../../_lib/convex-server";
+import { api } from "../../../../../../convex/_generated/api";
+import { auth, clerkClient, verifyToken } from "@clerk/nextjs/server";
 import { requireAuth, isAuthError } from "../../_lib/auth";
 import { rejectCrossOrigin } from "../../_lib/origin";
 import {
@@ -81,7 +84,14 @@ export async function POST(request: Request) {
         span.setAttribute("user.id", existingUser.id);
         span.setAttribute("user.is_new", false);
         
-        return jsonOk({ user: existingUser });
+        const keyringMigration = await offerMigration(
+          request,
+          clerkId,
+          !clerkUser.banned && !clerkUser.locked &&
+            clerkUser.primaryEmailAddress?.verification?.status === "verified",
+          async () => (await authenticatedClient()).query(api.users.currentAccount, {}),
+        );
+        return jsonOk({ user: existingUser, keyringMigration });
       }
 
       // Create new user

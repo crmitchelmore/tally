@@ -56,6 +56,7 @@ export function useTallyUser() {
     return () => clearTimeout(timer);
   }, [profile, data?.expires]);
   return {
+    originalId: legacy.user?.id,
     isLoaded: legacy.isLoaded && (!!legacy.isSignedIn || !isLoading),
     isSignedIn: !!legacy.isSignedIn || keyring,
     signOut,
@@ -92,7 +93,7 @@ export function KeyringLogin() {
       {status === "unlinked" && (
         <p role="status" className="mb-3 text-sm">
           We couldn’t open a linked account. Use your original Tally login, then
-          connect Keyring in Settings.
+          follow the prompt or open Settings.
         </p>
       )}
       {status === "expired" && (
@@ -104,7 +105,7 @@ export function KeyringLogin() {
         </button>
       </form>
       <p className="mt-2 text-sm text-muted">
-        First time? Sign in below and connect Keyring in Settings.
+        First time? Sign in below and follow the prompt or open Settings.
       </p>
     </div>
   );

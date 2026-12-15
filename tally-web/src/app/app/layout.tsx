@@ -2,32 +2,43 @@
 
 import { AppHeader } from "@/components/ui/app-header";
 import { useTallyUser } from "@/lib/keyring/client";
-import { useEffect } from "react";
+import { MigrationPrompt } from "@/lib/keyring/migration-prompt";
 
-export default function AppLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const { user, isLoaded, isSignedIn,signOut,keyring } = useTallyUser();
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const {
+    user,
+    isLoaded,
+    isSignedIn,
+    signOut,
+    keyring,
+    originalId,
+    enabled,
+    linked,
+    pending,
+  } = useTallyUser();
   const syncState = "synced" as const;
 
-  // Provision user on sign-in
-  useEffect(() => {
-    if (isLoaded && isSignedIn && !keyring) {
-      fetch("/api/v1/auth/user", { method: "POST" }).catch(console.error);
-    }
-  }, [isLoaded, isSignedIn,keyring]);
-
-  const appUser = isLoaded && isSignedIn && user
-    ? {
-        name: user.fullName ?? user.primaryEmailAddress?.emailAddress ?? "User",
-        avatarUrl: user.imageUrl,
-      }
-    : null;
+  const appUser =
+    isLoaded && isSignedIn && user
+      ? {
+          name:
+            user.fullName ?? user.primaryEmailAddress?.emailAddress ?? "User",
+          avatarUrl: user.imageUrl,
+        }
+      : null;
 
   return (
     <div className="min-h-screen bg-paper">
+      {isLoaded && isSignedIn && originalId && !keyring && (
+        <MigrationPrompt
+          key={originalId}
+          account={originalId}
+          email={user?.primaryEmailAddress?.emailAddress}
+          enabled={enabled}
+          linked={linked}
+          pending={pending}
+        />
+      )}
       <AppHeader
         user={appUser}
         syncState={syncState}

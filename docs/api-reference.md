@@ -62,9 +62,12 @@ Get the current authenticated user.
 #### POST /api/v1/auth/user
 Provision the authenticated user (used by mobile). Creates or updates the user record.
 
-**Response:**
+An existing profile returns HTTP 200 with a boolean `keyringMigration` invitation. A new profile returns HTTP 201 with only `user`. Treat an absent invitation as false. The invitation never authorises access or confirms a link.
+
+**Existing profile**
 ```json
 {
+  "keyringMigration": false,
   "user": {
     "id": "user_123",
     "clerkId": "clerk_abc",

@@ -1,3 +1,4 @@
+import { registrationReady } from "@/lib/keyring/readiness";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { api } from "../../../../../convex/_generated/api";
@@ -44,6 +45,21 @@ async function handle(req: NextRequest, { params }: Context) {
   const { action } = await params;
   const config = settings();
   const enabled = !!config && new URL(req.url).origin === config.origin;
+  if (action === "logout" && req.method === "POST") {
+    const origin = new URL(req.url).origin;
+    if (req.headers.get("origin") !== origin)
+      return response({ error: "Same-origin request required" }, 403);
+    const res = NextResponse.redirect(new URL("/", origin), {
+      status: 303,
+      headers,
+    });
+    for (const name of [sessionName, pendingName, flowName]) clear(res, name);
+    if (enabled) {
+      const session = await browserSession(req.cookies.get(sessionName)?.value);
+      if (session) await revoke(config, session.access).catch(() => undefined);
+    }
+    return res;
+  }
   if (action === "session" && req.method === "GET" && !enabled)
     return response({ enabled: false });
   if (!enabled) return response({ error: "Unavailable" }, 404);
@@ -56,13 +72,6 @@ async function handle(req: NextRequest, { params }: Context) {
     return response({ error: "Same-origin request required" }, 403);
   const legacy = await auth();
   const legacyId = legacy.userId;
-  if (action === "logout" && req.method === "POST") {
-    const session = await browserSession(req.cookies.get(sessionName)?.value);
-    const res = redirect("/");
-    for (const name of [sessionName, pendingName, flowName]) clear(res, name);
-    if (session) await revoke(config, session.access).catch(() => undefined);
-    return res;
-  }
   try {
     if (action === "session" && req.method === "GET") {
       if (legacyId) {
@@ -75,15 +84,23 @@ async function handle(req: NextRequest, { params }: Context) {
         const profile = token
           ? await database(token).query(api.users.currentAccount, {})
           : null;
+        const confirm =
+          pending?.legacy === legacyId && pending.sid === legacy.sessionId;
+        const pilot =
+          process.env.KEYRING_MIGRATION_OWNER_EMAIL?.trim().toLowerCase();
+        const available =
+          !!profile?.linked ||
+          confirm ||
+          ((!pilot || (await originalAccount(legacyId)) === pilot) &&
+            (await registrationReady()));
         return response({
-          enabled: true,
+          enabled: available,
           linked: profile?.linked,
-          pending:
-            pending?.legacy === legacyId && pending.sid === legacy.sessionId,
+          pending: confirm,
         });
       }
       const session = await activeKeyring();
-      if (!session) return response({ enabled: true });
+      if (!session) return response({ enabled: await registrationReady() });
       const profile = await database(session.token).query(
         api.users.currentAccount,
         {},
@@ -208,7 +225,7 @@ async function handle(req: NextRequest, { params }: Context) {
         throw new Error("Confirmation expired");
       const link = await database(pending.token).mutation(
         api.users.finishKeyringLink,
-        {},
+        { account: legacyId },
       );
       if (link.account !== legacyId) throw new Error("Account mismatch");
       const res = redirect("/app/settings?keyring=linked");

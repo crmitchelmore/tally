@@ -246,15 +246,17 @@ export const prepareKeyringLink = mutation({
 });
 
 export const finishKeyringLink = mutation({
-  args: {},
-  handler: async ctx => {
+  args: { account: v.string() },
+  handler: async (ctx, { account }) => {
     const id = await ctx.auth.getUserIdentity();
     if (!id || id.issuer !== keyringIssuer || !keyringEnabled() ||
       !id.subject || typeof id.nonce !== "string" || !/^[a-zA-Z0-9_-]{43}$/.test(id.nonce))
       throw new Error("Keyring proof required");
     const nonce = id.nonce;
-    const user = await ctx.db.query("users").withIndex("by_link_nonce", q => q.eq("pendingLinkNonce", nonce)).unique();
-    if (!user || user.deletedAt !== undefined || user.keyringSubject || (user.pendingLinkUntil ?? 0) <= Date.now())
+    // Lock both the original account and the signed nonce before any write.
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", account)).unique();
+    if (!user || user.pendingLinkNonce !== nonce || user.deletedAt !== undefined ||
+        user.keyringSubject || (user.pendingLinkUntil ?? 0) <= Date.now())
       throw new Error("Link unavailable");
     const existing = await ctx.db.query("users").withIndex("by_keyring_subject", q => q.eq("keyringSubject", id.subject)).first();
     if (existing) throw new Error("Identity already linked");

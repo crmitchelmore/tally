@@ -1,3 +1,4 @@
+import { registrationReady } from "./readiness";
 import { settings } from "./session";
 
 // The owner pilot and the prompts have separate switches. Never select by
@@ -7,20 +8,25 @@ export async function offerMigration(
   account: string,
   verified: boolean,
   readProfile: () => Promise<{ account: string; linked: boolean }>,
+  verifiedPrimary?: string,
 ) {
   const audience = process.env.KEYRING_MIGRATION_USERS?.trim();
+  const owner = process.env.KEYRING_MIGRATION_OWNER_EMAIL?.trim().toLowerCase();
   if (
     !verified ||
-    !audience ||
+    (!owner && !audience) ||
     settings()?.origin !== new URL(request.url).origin
   )
     return false;
   if (
-    audience !== "all" &&
-    !audience.split(",").some((id) => id.trim() === account)
+    owner
+      ? verifiedPrimary?.toLowerCase() !== owner
+      : audience !== "all" &&
+        !audience?.split(",").some((id) => id.trim() === account)
   )
     return false;
   try {
+    if (!(await registrationReady())) return false;
     const profile = await readProfile();
     return profile.account === account && profile.linked === false;
   } catch {

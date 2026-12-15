@@ -8,6 +8,8 @@ import ClerkKitUI
 public struct SignInView: View {
     @Bindable private var authManager = AuthManager.shared
     @State private var showAuthView = false
+    @State private var useKeyring = false
+    @State private var hasKeyring = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     public init() {}
@@ -57,6 +59,7 @@ public struct SignInView: View {
                         if authManager.prepareForSignIn().user != nil {
                             Task { await authManager.updateAuthState() }
                         } else {
+                            useKeyring = false
                             showAuthView = true
                         }
                     } label: {
@@ -78,10 +81,19 @@ public struct SignInView: View {
             }
         }
         .sheet(isPresented: $showAuthView) {
-            if let clerk = authManager.clerk {
-                AuthView()
-                    .environment(clerk)
-                    .presentationDragIndicator(.visible)
+            if useKeyring {
+                NativeKeyring(linking: nil) { useKeyring = false }
+            } else if let clerk = authManager.clerk {
+                VStack(spacing: TallySpacing.sm) {
+                    if hasKeyring {
+                        Button("Sign in with Keyring") { useKeyring = true }
+                            .frame(minHeight: 44)
+                            .tint(.tallyAccent)
+                    }
+                    AuthView().environment(clerk)
+                }
+                .task { hasKeyring = await KeyringAvailability.current()?.login == true }
+                .presentationDragIndicator(.visible)
             }
         }
     }

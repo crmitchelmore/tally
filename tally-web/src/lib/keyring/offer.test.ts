@@ -49,3 +49,18 @@ it("leaves sign-in alone when disabled or outside the pilot", async () => {
   expect(await offerMigration(request, "old", true, fn)).toBe(false);
   expect(fn).not.toHaveBeenCalled();
 });
+
+it("restricts the pilot invitation to the server-verified owner even with a broader audience", async () => {
+  vi.stubEnv("KEYRING_MIGRATION_USERS", "all");
+  vi.stubEnv("KEYRING_MIGRATION_OWNER_EMAIL", "owner@example.com");
+  expect(await offerMigration(request, "old", true, read)).toBe(false);
+  expect(
+    await offerMigration(request, "old", true, read, "other@example.com"),
+  ).toBe(false);
+  expect(
+    await offerMigration(request, "old", false, read, "owner@example.com"),
+  ).toBe(false);
+  expect(
+    await offerMigration(request, "old", true, read, "Owner@example.com"),
+  ).toBe(true);
+});

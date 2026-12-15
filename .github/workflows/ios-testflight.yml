@@ -213,6 +213,20 @@ jobs:
                   throw new Error(`Bundle ID not found: ${identifier}`);
                 }
 
+                if (identifier === 'app.tally.ios') {
+                  const url = `/v1/bundleIds/${encodeURIComponent(bundleId.id)}/bundleIdCapabilities?limit=200`;
+                  const associated = item => item.attributes?.capabilityType === 'ASSOCIATED_DOMAINS';
+                  const capabilities = await apiGet(url, jwt);
+                  if (capabilities.links?.next) throw Error('Incomplete capability list');
+                  if (!capabilities.data.some(associated)) {
+                    await apiPost('/v1/bundleIdCapabilities', jwt, { data: {
+                      type: 'bundleIdCapabilities',
+                      attributes: { capabilityType: 'ASSOCIATED_DOMAINS' },
+                      relationships: { bundleId: { data: { type: 'bundleIds', id: bundleId.id } } }
+                    }});
+                  }
+                }
+
                 // Apple limits provisioning profile names to 50 characters.
                 const profileLabel = identifier === process.env.IOS_BUNDLE_ID ? "App" : "Widget";
                 const profileName = `Tally ${profileLabel} App Store CI ${Date.now()}`;
@@ -239,7 +253,7 @@ jobs:
                   profile = created.data;
                 }
                 if (identifier === process.env.IOS_BUNDLE_ID && !supportsAppleSignIn(profile.attributes?.profileContent)) {
-                  throw new Error('App provisioning profile is missing Sign in with Apple. Enable the capability for the app identifier before releasing.');
+                  throw new Error('Tally profile must support both Apple sign-in and associated domains.');
                 }
                 profiles.push({
                   identifier,
@@ -334,6 +348,17 @@ jobs:
             IPHONEOS_DEPLOYMENT_TARGET=17.0 \
             CODE_SIGN_IDENTITY="Apple Distribution"
 
+      - name: Verify signed Tally passkey association
+        run: |
+          set -eo pipefail
+          APP=$(find "$RUNNER_TEMP/App.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)
+          codesign --verify --strict "$APP"
+          codesign -d --entitlements :- "$APP" 2>/dev/null | python3 -c '
+          import plistlib, sys
+          e = plistlib.loads(sys.stdin.buffer.read())
+          if e.get("application-identifier") != "8X4ZN58TYH.app.tally.ios" or e.get("com.apple.developer.associated-domains") != ["webcredentials:tally.mitchelmore.uk"]:
+              sys.exit("Tally passkey entitlement does not match the signed application")
+          '
       - name: Verify archived iOS SDK
         uses: crmitchelmore/app-ci/actions/verify-ios-sdk@de84525fcece8403cb4e2bc8a22e9d51f17c9f30 # v1.2.0
         with:
@@ -447,7 +472,7 @@ jobs:
     name: Poll & Distribute to TestFlight
     needs: build-and-upload
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 270
     permissions:
       contents: write
 

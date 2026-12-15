@@ -13,7 +13,7 @@ import {
   unseal,
 } from "./session";
 import { generateKey } from "@/app/api/v1/_lib/api-key";
-// Production has no audience until the dedicated app has been registered.
+// Use a synthetic audience to exercise both enabled and disabled configurations.
 vi.mock("../../../convex/keyringAudience", () => ({
   keyringAudience: (origin: string) =>
     origin === "https://clerk.tally-tracker.app"
@@ -57,6 +57,27 @@ async function fixture() {
   return { t, original, newLogin, user };
 }
 describe("Keyring migration", () => {
+  it("confirms only the original account even after a pending intent changes", async () => {
+    const { t, original, newLogin } = await fixture();
+    const second = t.withIdentity({ issuer: legacyIssuer, subject: "second" });
+    await second.mutation(api.users.create, {
+      clerkId: "second",
+      email: "second@example.com",
+      name: "Second",
+    });
+    await original.mutation(api.users.prepareKeyringLink, { nonce });
+    await original.mutation(api.users.prepareKeyringLink, {
+      nonce: "c".repeat(43),
+    });
+    await second.mutation(api.users.prepareKeyringLink, { nonce });
+    await expect(
+      newLogin.mutation(api.users.finishKeyringLink, { account: "original" }),
+    ).rejects.toThrow();
+    for (const account of [original, second])
+      expect((await account.query(api.users.currentAccount, {})).linked).toBe(
+        false,
+      );
+  });
   it("keeps legacy accounts, data, API keys and mobile access, without email matching", async () => {
     const { original, newLogin, user, t } = await fixture();
     const challenge = await original.mutation(api.challenges.create, {
@@ -94,10 +115,10 @@ describe("Keyring migration", () => {
     ).rejects.toThrow();
     await original.mutation(api.users.prepareKeyringLink, { nonce });
     await expect(
-      newLogin.mutation(api.users.finishKeyringLink, {}),
+      newLogin.mutation(api.users.finishKeyringLink, { account: "original" }),
     ).resolves.toEqual({ account: "original" });
     await expect(
-      newLogin.mutation(api.users.finishKeyringLink, {}),
+      newLogin.mutation(api.users.finishKeyringLink, { account: "original" }),
     ).rejects.toThrow();
     for (const login of [newLogin, original]) {
       expect((await login.query(api.users.currentAccount, {})).account).toBe(
@@ -137,10 +158,14 @@ describe("Keyring migration", () => {
       { issuer, subject: "other", nonce: "b".repeat(43) },
     ]) {
       await expect(
-        t.withIdentity(invalid).mutation(api.users.finishKeyringLink, {}),
+        t
+          .withIdentity(invalid)
+          .mutation(api.users.finishKeyringLink, { account: "original" }),
       ).rejects.toThrow();
     }
-    await newLogin.mutation(api.users.finishKeyringLink, {});
+    await newLogin.mutation(api.users.finishKeyringLink, {
+      account: "original",
+    });
     const bob = t.withIdentity({ issuer: legacyIssuer, subject: "bob" });
     await bob.mutation(api.users.create, {
       clerkId: "bob",
@@ -152,7 +177,7 @@ describe("Keyring migration", () => {
     await expect(
       t
         .withIdentity({ issuer, subject: "newid", nonce: other })
-        .mutation(api.users.finishKeyringLink, {}),
+        .mutation(api.users.finishKeyringLink, { account: "bob" }),
     ).rejects.toThrow();
     await t.run(async (c) => {
       const b = await c.db
@@ -164,7 +189,7 @@ describe("Keyring migration", () => {
     await expect(
       t
         .withIdentity({ issuer, subject: "newbob", nonce: other })
-        .mutation(api.users.finishKeyringLink, {}),
+        .mutation(api.users.finishKeyringLink, { account: "bob" }),
     ).rejects.toThrow();
     vi.stubEnv("KEYRING_CLIENT_ID", "");
     await expect(

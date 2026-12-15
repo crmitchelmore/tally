@@ -3,7 +3,7 @@
 // so internal groups are re-checked before reporting failure.
 export async function configureTestFlight({
   token, buildId, groupIds, fetchImpl = fetch,
-  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), internalWaitMs = 15 * 60 * 1000, pollMs = 30 * 1000,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), internalWaitMs = 60 * 60 * 1000, pollMs = 30 * 1000,
 }) {
   const origin = 'https://api.appstoreconnect.apple.com';
   async function request(path, body) {

@@ -32,20 +32,23 @@ export function useTallyUser() {
   const signOut = useCallback(
     async (options?: { redirectUrl?: string }) => {
       // Remove any secondary session as well. Never reveal a previously hidden account on logout.
-      if (data?.enabled || keyring) {
+      if (keyring) {
         const form = document.createElement("form");
         form.method = "POST";
         form.action = "/auth/keyring/logout";
-        if (keyring) {
-          document.body.appendChild(form);
-          form.submit();
-          return;
-        }
-        await fetch(form.action, { method: "POST", redirect: "manual" });
+        document.body.appendChild(form);
+        form.submit();
+        return;
       }
+      const result = await fetch("/auth/keyring/logout", {
+        method: "POST",
+        redirect: "manual",
+      });
+      if (!result.ok && result.type !== "opaqueredirect")
+        throw Error("Unable to clear account session");
       await clerk.signOut(options);
     },
-    [clerk, data?.enabled, keyring],
+    [clerk, keyring],
   );
   useEffect(() => {
     if (!profile || !data?.expires) return;
@@ -126,7 +129,14 @@ export function Connection({
       <h2 className="text-lg font-semibold text-ink">Keyring</h2>
       {linked ? (
         <p className="mt-2 text-muted">
-          Connected. Your existing Tally sign-in still works.
+          Connected. Your existing Tally sign-in still works.{" "}
+          <a
+            className="inline-block underline underline-offset-4"
+            href="https://tally.mitchelmore.uk/"
+            rel="noreferrer"
+          >
+            Manage Tally passkeys
+          </a>
         </p>
       ) : (
         <>

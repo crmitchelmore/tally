@@ -10,7 +10,13 @@ function supportsAppleSignIn(profileContent) {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const result = execFileSync('python3', ['-c',
-      "import plistlib, sys; values = plistlib.loads(sys.stdin.buffer.read()).get('Entitlements', {}).get('com.apple.developer.applesignin', []); print(isinstance(values, list) and 'Default' in values)"
+      `import plistlib, sys
+e = plistlib.loads(sys.stdin.buffer.read()).get("Entitlements", {})
+values = e.get("com.apple.developer.applesignin", [])
+domains = e.get("com.apple.developer.associated-domains")
+domain = "webcredentials:tally.mitchelmore.uk"
+print(isinstance(values, list) and "Default" in values and
+    (domains == "*" or (isinstance(domains, list) and ("*" in domains or domain in domains))))`
     ], {
       input: plist,
       stdio: ['pipe', 'pipe', 'pipe'],

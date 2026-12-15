@@ -13,6 +13,7 @@ let project = Project(
             sources: ["Sources/**"],
             dependencies: [
                 .project(target: "TallyCore", path: "../TallyCore"),
+                .project(target: "KeyringKit", path: "../KeyringKit"),
                 .project(target: "TallyDesign", path: "../TallyDesign"),
                 .project(target: "TallyFeatureAPIClient", path: "../TallyFeatureAPIClient"),
                 .external(name: "ClerkKit"),

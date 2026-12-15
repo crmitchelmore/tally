@@ -25,8 +25,8 @@ The icon refresh and subsequent offline-records correction supersede that candid
 - `.github/workflows/ios-app-store.yml`: the owner dispatches this separately from TestFlight with an exact build number. The shared `app-ci` gate checks the review slot before `scripts/app-store-release.mjs` attaches the build, replaces screenshots through the App Asset Library and submits it. A second read verifies the exact build is in review; it does not claim approval.
 - `.github/workflows/android-store.yml`: signed AAB, release tests, signature verification, Sentry mappings and retained artifacts; optional upload creates a draft on internal or Alpha testing only.
 - `.github/workflows/store-assets.yml`: real iPhone/iPad/Android screenshots with fictional local data.
-- `.github/workflows/deploy-production.yml`: authenticated web client first, then Convex enforcement, then smoke tests.
-- Convex production `bright-jackal-396`, with deployment credential in GitHub `CONVEX_DEPLOY_KEY`. Pre-auth/deletion deployment backup completed on 8 September.
+- `.github/workflows/deploy-production.yml`: [protected web promotion](../web-production.md) deploys Convex, verifies backend capability, deploys Vercel, and runs smoke tests.
+- Convex production `bright-jackal-396`, with deployment credential in the protected GitHub environment. Pre-auth/deletion deployment backup completed on 8 September.
 - Sentry `tally-lz`, projects `apple-ios`, `android` and `javascript-nextjs`. PostHog EU project 114447. Ingestion keys and DSNs are existing GitHub secrets.
 - Google Cloud project `tally-tracker-484110`, existing service account `tally-tracker-service-account@tally-tracker-484110.iam.gserviceaccount.com`. A valid replacement JSON key was saved privately and in GitHub on 9 September; the Android Publisher API was enabled. Tally-only testing/track/store permissions are Active; a discarded edit transaction verified authentication and track listing with HTTP 200. Automated bundle upload still needs a successful workflow receipt.
 

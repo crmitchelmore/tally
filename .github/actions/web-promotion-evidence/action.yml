@@ -1,0 +1,33 @@
+name: Read web promotion evidence
+description: Read existing web and Playwright jobs and optionally bind them to the approved plan.
+inputs:
+  verify-approval:
+    description: Verify this run’s native approval and compare receipts
+    default: 'false'
+  planned-receipt:
+    description: Exact receipt displayed by this run’s plan job
+    default: ''
+outputs:
+  receipt:
+    description: Fresh web-alpha/v1 receipt
+    value: ${{ steps.evidence.outputs.receipt }}
+runs:
+  using: composite
+  steps:
+    - name: Read existing web and Playwright evidence
+      id: evidence
+      uses: crmitchelmore/app-ci/actions/web-alpha-evidence@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
+      with:
+        candidate: ${{ env.CANDIDATE_SHA }}
+        checks: '[{"workflow":"ci.yml","jobs":["web"]},{"workflow":"e2e.yml","jobs":["Web E2E (Playwright)"]}]'
+        device-checks: '["Sign in and record a tally on physical iOS Safari and Android Chrome"]'
+    - name: Check approval against unchanged evidence
+      if: inputs.verify-approval == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PLANNED_RECEIPT: ${{ inputs.planned-receipt }}
+        CURRENT_RECEIPT: ${{ steps.evidence.outputs.receipt }}
+      run: |
+        node "$GITHUB_WORKSPACE/scripts/web-release-scope.mjs" approved
+        node "$GITHUB_WORKSPACE/scripts/verify-web-promotion.mjs" promote

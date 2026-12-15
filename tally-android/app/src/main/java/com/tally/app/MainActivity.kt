@@ -64,9 +64,9 @@ class MainActivity : ComponentActivity() {
                         text = { Text("Sign in to the same Tally account in your browser, then verify your email with Keyring. Your history and this app’s sign-in stay the same. You can also do this later in Tally’s web settings.") },
                         confirmButton = {
                             TextButton(onClick = {
-                                dismiss()
                                 try {
                                     browser.openUri("https://tally-tracker.app/app/settings?keyring=connect")
+                                    dismiss()
                                 } catch (_: IllegalArgumentException) {
                                     android.widget.Toast.makeText(this@MainActivity, "Open Tally settings in a browser to connect Keyring.", android.widget.Toast.LENGTH_LONG).show()
                                 }

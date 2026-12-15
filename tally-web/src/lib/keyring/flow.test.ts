@@ -13,6 +13,9 @@ import {
   sessionName,
 } from "./session";
 
+vi.mock("../../../convex/keyringAudience", () => ({
+  keyringAudience: () => "clt_1234567890123456",
+}));
 const modules = import.meta.glob("../../../convex/**/*.{ts,js}");
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),

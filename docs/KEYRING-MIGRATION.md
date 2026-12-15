@@ -13,7 +13,7 @@ This is an additive web migration. The feature is disabled unless configured. Ex
 ## Pilot setup
 
 1. Create a dedicated Tally **server** client in Keyring. Use an exact HTTPS callback at `https://tally-tracker.app/auth/keyring/callback`, RS256, `openid email`, PKCE and no device, offline or email-less signup. Start owner-only. Keep development and production clients separate.
-2. Deploy the additive Convex schema with Clerk still enabled. Record a backup and the deployed revision before any production change. Set `KEYRING_CLIENT_ID` on the matching Convex deployment and redeploy auth config. No client secret goes to Convex.
+2. Deploy the additive Convex schema with Clerk still enabled. Record a backup and the deployed revision before any production change. After registration, pin the public Keyring client ID against the matching Clerk HTTPS issuer in the `clients` map in `tally-web/convex/keyringAudience.ts` and redeploy auth config. Use a distinct Clerk issuer per environment. Convex requires every variable referenced by auth config to be present at deployment, even with a fallback. No client secret goes to Convex.
 3. Configure the same `KEYRING_CLIENT_ID`, a server-only `KEYRING_CLIENT_SECRET` and `KEYRING_APP_ORIGIN=https://tally-tracker.app` in Vercel. Leave `KEYRING_ENABLED` unset until the issuer, callback and audience match. The live release also requires the existing Clerk and Convex configuration.
 4. Use the internal aggregate query to reconcile active, soft-deleted, missing or duplicate accounts with the Clerk inventory. Investigate differences privately. Never use an email CSV to overwrite Tally ownership.
 5. Set `KEYRING_ENABLED=true` on the target web deployment and redeploy. As the pilot user, connect from Settings, explicitly confirm and then sign out. Sign back in with Keyring and verify history, challenge privacy, follows, integration keys and existing mobile access. Confirm a second unlinked identity cannot see these records. Repeat on the actual staging and production hosts, including verification of the custom nonce claim in Convex.
@@ -21,6 +21,6 @@ This is an additive web migration. The feature is disabled unless configured. Ex
 
 ## Rollback
 
-Unset `KEYRING_ENABLED` and redeploy the web app. Remove the optional Keyring client ID from the Convex environment and redeploy auth config if immediate shutdown of that provider is required. Pause the Keyring client. Keep the additive fields intact. No history or IDs need rewriting. Existing Clerk sign-in remains the recovery route.
+Unset `KEYRING_ENABLED` and redeploy the web app. Remove the matching entry from the audience map and redeploy auth config if immediate shutdown of that provider is required. Pause the Keyring client. Keep the additive fields intact. No history or IDs need rewriting. Existing Clerk sign-in remains the recovery route.
 
 A main-branch merge triggers production workflows. Follow AGENTS.md, verify internal Alpha delivery for a releasable change and obtain separate approval for stable distribution.

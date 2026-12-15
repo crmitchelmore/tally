@@ -47,7 +47,8 @@ public struct NativeKeyring: View {
 
     public var body: some View {
         KeyringSignIn(app: "Tally", passkeyDomain: "tally.mitchelmore.uk",
-                      callback: URL(string: "https://tally-tracker.app/auth/keyring/callback")!) {
+                      callback: URL(string: "https://tally-tracker.app/auth/keyring/callback")!,
+                      purpose: account == nil ? .signIn : .link) {
             let result = try await send(["action": "start"])
             guard let url = result.authorization, let sealed = result.transaction else { throw KeyringError.invalid }
             transaction = sealed

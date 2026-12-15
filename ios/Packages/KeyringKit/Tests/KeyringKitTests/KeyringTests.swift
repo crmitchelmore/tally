@@ -27,3 +27,11 @@ import Testing
     #expect(throws: KeyringError.self) { try challenge.bytes(for: "other.example") }
     #expect(Data(challenge: "wrong") == nil)
 }
+
+@Test func codeEntryAcceptsTypingAndFormattedPaste() {
+    #expect(EmailDigits.parse("0123 4567") == "01234567")
+    #expect(EmailDigits.parse("12-34-56-78") == "12345678")
+    #expect(EmailDigits.parse("6") == "6")
+    #expect(EmailDigits.parse("０１２３") == "")
+    #expect(EmailDigits.parse("123456789") == "12345678")
+}

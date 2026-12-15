@@ -55,6 +55,15 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 describe("Tally web account continuity", () => {
+  it("clears secondary cookies on same-origin logout even when registration is offline", async () => {
+    vi.stubEnv("KEYRING_ENABLED", "false");
+    const result = await action("logout");
+    for (const name of [pendingName, sessionName, flowName])
+      expect(result.cookies.get(name)?.value).toBe("");
+    expect(
+      (await action("logout", {}, "", "POST", "https://other.example")).status,
+    ).toBe(403);
+  });
   it("keeps the release disabled without an explicit flag and exact callback host", async () => {
     vi.stubEnv("KEYRING_ENABLED", "false");
     expect((await action("login")).status).toBe(404);
@@ -180,12 +189,23 @@ describe("Tally web account continuity", () => {
     expect(pending.headers.get("location")).toContain("keyring=confirm");
     expect((await old.query(api.users.currentAccount, {})).linked).toBe(false);
     const proof = { [pendingName]: pending.cookies.get(pendingName)!.value };
+    const gate = await import("./readiness");
+    const blocked = vi
+      .spyOn(gate, "registrationReady")
+      .mockResolvedValue(false);
+    expect(
+      await (await action("session", proof, "", "GET")).json(),
+    ).toMatchObject({ enabled: true, pending: true });
     expect((await action("confirm", proof)).headers.get("location")).toContain(
       "keyring=linked",
     );
     expect((await action("confirm", proof)).headers.get("location")).toContain(
       "failed",
     );
+    expect(await (await action("session", {}, "", "GET")).json()).toMatchObject(
+      { enabled: true, linked: true },
+    );
+    blocked.mockRestore();
     mocks.auth.mockResolvedValue({ userId: null, sessionId: null });
     const signedIn = await (await start("login"))();
     expect(signedIn.headers.get("location")).toBe(origin + "/app");

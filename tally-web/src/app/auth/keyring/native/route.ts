@@ -153,7 +153,7 @@ export async function POST(req: Request) {
         throw Error();
       const linked = await database(p.token).mutation(
         api.users.finishKeyringLink,
-        {},
+        { account },
       );
       if (linked.account !== account) throw Error();
       return reply({ linked: true });

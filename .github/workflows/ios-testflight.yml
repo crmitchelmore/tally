@@ -472,7 +472,7 @@ jobs:
     name: Poll & Distribute to TestFlight
     needs: build-and-upload
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 270
     permissions:
       contents: write
 

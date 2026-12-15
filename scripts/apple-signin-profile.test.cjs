@@ -24,10 +24,15 @@ function signedProfile(entitlements) {
     '-in', path, '-signer', cert, '-inkey', key, '-outform', 'DER']).toString('base64');
 }
 
-test('accepts a signed profile with the Default Apple sign-in entitlement', () => {
-  assert.equal(supportsAppleSignIn(signedProfile(
-    '<key>com.apple.developer.applesignin</key><array><string>Default</string></array>'
-  )), true);
+const apple = '<key>com.apple.developer.applesignin</key><array><string>Default</string></array>';
+const domain = '<key>com.apple.developer.associated-domains</key>';
+test('requires both Apple sign-in and a profile covering the Tally passkey domain', () => {
+  for (const permission of ['<string>*</string>', '<array><string>*</string></array>',
+    '<array><string>webcredentials:tally.mitchelmore.uk</string></array>'])
+    assert.equal(supportsAppleSignIn(signedProfile(apple + domain + permission)), true);
+  assert.equal(supportsAppleSignIn(signedProfile(apple)), false);
+  assert.equal(supportsAppleSignIn(signedProfile(apple + domain +
+    '<array><string>webcredentials:beaddo.mitchelmore.uk</string></array>')), false);
 });
 
 test('rejects an older profile without Apple sign-in', () => {

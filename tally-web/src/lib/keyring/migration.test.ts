@@ -13,7 +13,7 @@ import {
   unseal,
 } from "./session";
 import { generateKey } from "@/app/api/v1/_lib/api-key";
-// Production has no audience until the dedicated app has been registered.
+// Use a synthetic audience to exercise both enabled and disabled configurations.
 vi.mock("../../../convex/keyringAudience", () => ({
   keyringAudience: (origin: string) =>
     origin === "https://clerk.tally-tracker.app"

@@ -1,3 +1,4 @@
+import { registrationReady } from "@/lib/keyring/readiness";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 import { api } from "../../../../../convex/_generated/api";
@@ -66,6 +67,13 @@ async function handle(req: NextRequest, { params }: Context) {
   try {
     if (action === "session" && req.method === "GET") {
       if (legacyId) {
+        const pilot =
+          process.env.KEYRING_MIGRATION_OWNER_EMAIL?.trim().toLowerCase();
+        if (
+          !(await registrationReady()) ||
+          (pilot && (await originalAccount(legacyId)) !== pilot)
+        )
+          return response({ enabled: false });
         const token = await legacy.getToken();
         const pending = await unseal(
           config,
@@ -83,7 +91,7 @@ async function handle(req: NextRequest, { params }: Context) {
         });
       }
       const session = await activeKeyring();
-      if (!session) return response({ enabled: true });
+      if (!session) return response({ enabled: await registrationReady() });
       const profile = await database(session.token).query(
         api.users.currentAccount,
         {},

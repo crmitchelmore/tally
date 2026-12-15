@@ -90,6 +90,7 @@ export async function POST(request: Request) {
           !clerkUser.banned && !clerkUser.locked &&
             clerkUser.primaryEmailAddress?.verification?.status === "verified",
           async () => (await authenticatedClient()).query(api.users.currentAccount, {}),
+          clerkUser.primaryEmailAddress?.emailAddress,
         );
         return jsonOk({
           user: existingUser,

@@ -111,7 +111,7 @@ it("keeps app access closed unless separately enabled and rejects browser reques
   vi.stubEnv("KEYRING_NATIVE_LOGIN", "false");
   expect((await send({ action: "start" }, false)).status).toBe(401);
   vi.stubEnv("KEYRING_NATIVE_ENABLED", "false");
-  expect(await GET(new Request(endpoint)).json()).toEqual({
+  expect(await (await GET(new Request(endpoint))).json()).toEqual({
     enabled: false,
     login: false,
   });

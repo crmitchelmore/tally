@@ -1,3 +1,4 @@
+import { registrationReady } from "@/lib/keyring/readiness";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { auth, clerkClient } from "@clerk/nextjs/server";
@@ -54,10 +55,11 @@ function configuration(req: Request) {
     return null;
   return config;
 }
-export function GET(req: Request) {
+export async function GET(req: Request) {
+  const enabled = !!configuration(req) && (await registrationReady());
   return reply({
-    enabled: !!configuration(req),
-    login: !!configuration(req) && process.env.KEYRING_NATIVE_LOGIN === "true",
+    enabled,
+    login: enabled && process.env.KEYRING_NATIVE_LOGIN === "true",
   });
 }
 
@@ -109,14 +111,18 @@ export async function POST(req: Request) {
     if (bearer && (!account || !sid)) throw Error();
     const linking = !!account;
     if (!linking && process.env.KEYRING_NATIVE_LOGIN !== "true") throw Error();
+    const owner = linking ? await original(account) : null;
     if (
       linking &&
-      !(await offerMigration(req, account, true, () =>
-        database(bearer!.slice(7)).query(api.users.currentAccount, {}),
+      !(await offerMigration(
+        req,
+        account,
+        true,
+        () => database(bearer!.slice(7)).query(api.users.currentAccount, {}),
+        owner?.email,
       ))
     )
       throw Error();
-    const owner = linking ? await original(account) : null;
     if (action === "start") {
       const { url, nonce, state, verifier } = await beginNative(config);
       if (linking)

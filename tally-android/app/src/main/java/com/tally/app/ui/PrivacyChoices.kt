@@ -34,7 +34,7 @@ fun PrivacyChoices(onDismiss: () -> Unit) {
                 Text("Share crash reports", style = MaterialTheme.typography.titleSmall)
                 Switch(diagnostics, { diagnostics = it }, Modifier.testTag("privacy_diagnostics").semantics { contentDescription = "Share crash reports" })
                 Text("Send crash details, stack traces and app and device information to Sentry to help fix problems. No screenshots, screen recordings or account details.")
-                TextButton({ uri.openUri("https://tally-tracker.app/privacy") }) { Text("Read the privacy policy") }
+                TextButton({ uri.openUri("https://tally-tracker.thinkplay.chatgpt.site/privacy") }) { Text("Read the privacy policy") }
                 Text("No advertising or tracking across other apps. Essential account, sync and security processing still works.")
             }
         },

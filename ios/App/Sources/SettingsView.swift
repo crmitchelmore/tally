@@ -32,9 +32,9 @@ struct SettingsView: View {
             List {
                 Section("Privacy") {
                     Button("Analytics & crash reports") { showPrivacyChoices = true }
-                    Link("Privacy policy", destination: URL(string: "https://tally-tracker.app/privacy")!)
-                    Link("Delete your account", destination: URL(string: "https://tally-tracker.app/delete-account")!)
-                    Link("Support", destination: URL(string: "https://tally-tracker.app/support")!)
+                    Link("Privacy policy", destination: URL(string: "https://tally-tracker.thinkplay.chatgpt.site/privacy")!)
+                    Link("Delete your account", destination: URL(string: "https://tally-tracker.thinkplay.chatgpt.site/delete-account")!)
+                    Link("Support", destination: URL(string: "https://tally-tracker.thinkplay.chatgpt.site/support")!)
                 }
 
                 // Data Management section

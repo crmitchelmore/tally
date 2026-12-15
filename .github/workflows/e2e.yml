@@ -93,7 +93,7 @@ jobs:
           tuist generate --no-open
         env:
           CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-          API_BASE_URL: https://tally-tracker.app
+          TUIST_API_BASE_URL: https://tally-web-nine.vercel.app
 
       - name: Select an available iPhone simulator
         id: simulator
@@ -208,7 +208,7 @@ jobs:
           script: ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
         env:
           CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-          API_BASE_URL: https://tally-tracker.app
+          API_BASE_URL: https://tally-web-nine.vercel.app
 
       - uses: actions/upload-artifact@v7
         if: always()

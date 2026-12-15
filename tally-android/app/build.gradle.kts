@@ -26,7 +26,7 @@ android {
         val clerkKey = System.getenv("CLERK_PUBLISHABLE_KEY")?.takeIf { it.isNotEmpty() } 
             ?: "pk_live_Y2xlcmsudGFsbHktdHJhY2tlci5hcHAk"
         val apiUrl = System.getenv("API_BASE_URL")?.takeIf { it.isNotEmpty() }
-            ?: "https://tally-tracker.app"
+            ?: "https://tally-web-nine.vercel.app"
         
         buildConfigField("String", "CLERK_PUBLISHABLE_KEY", "\"$clerkKey\"")
         buildConfigField("String", "API_BASE_URL", "\"$apiUrl\"")

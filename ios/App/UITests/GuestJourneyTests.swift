@@ -33,8 +33,10 @@ final class GuestJourneyTests: XCTestCase {
         }
         capture(app, "Local entry history")
         tap(edit)
-        app.replaceText(in: app.textFields["countInput"].firstMatch, with: "7")
-        app.dismissSoftwareKeyboardIfPossible()
+        let increment = app.buttons["incrementButton"].firstMatch
+        XCTAssertTrue(increment.waitForExistence(timeout: 5))
+        for _ in 0..<6 { increment.tap() }
+        XCTAssertEqual(app.textFields["countInput"].firstMatch.value as? String, "7")
         let editSheet = app.navigationBars["Edit Entry"]
         tap(editSheet.buttons["Save"])
         XCTAssertTrue(editSheet.waitForNonExistence(timeout: 5))

@@ -80,10 +80,14 @@ extension XCUIApplication {
             XCTFail("Text field did not appear", file: file, line: line)
             return
         }
+        let previous = (field.value as? String) ?? ""
+        // Tap past the displayed text so Backspace starts at the end, including
+        // in centered number fields that still contain their initial value.
         field.tap()
-        // Select all on the focused responder, regardless of where the tap put the caret.
-        typeKey("a", modifierFlags: .command)
-        typeText(text)
+        let trailingEdge = field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5))
+        trailingEdge.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count) + text)
+        XCTAssertEqual(field.value as? String, text, file: file, line: line)
     }
 }
 

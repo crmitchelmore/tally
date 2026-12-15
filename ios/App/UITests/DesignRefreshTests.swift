@@ -61,7 +61,7 @@ extension DesignRefreshTests {
         count.typeText(XCUIKeyboardKey.delete.rawValue + "6")
         XCTAssertEqual(count.value as? String, "26", "The count field should keep focus during resize.")
         captureLayout("draft-after-rotation")
-        waitAndTap(app.buttons["addEntryNavButton"])
+        EntryDialogPage(app: app).save()
         assertLabel(total, equals: "29")
 
         let history = app.staticTexts["Entry History"]
@@ -83,6 +83,7 @@ extension DesignRefreshTests {
         app.replaceText(in: editCount, with: "42")
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertEqual(editCount.value as? String, "42")
+        app.dismissSoftwareKeyboardIfPossible()
         waitAndTap(app.navigationBars["Edit Entry"].buttons["Cancel"])
         XCUIDevice.shared.orientation = .portrait
 

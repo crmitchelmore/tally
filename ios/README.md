@@ -139,7 +139,7 @@ TallyMarkView(count: 25, animated: true, size: 120)
 
 ### API
 - `TallyFeatureAPIClient` uses Bearer auth and REST API routes under `/api/v1`
-- Default API base URL: `https://tally-tracker.app` (override via `API_BASE_URL`)
+- Default API base URL: `https://tally-web-nine.vercel.app` (override via `API_BASE_URL`)
 
 ### Tip Jar
 - StoreKit 2 tip jar (`TallyFeatureTipJar`) exposed in Settings

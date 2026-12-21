@@ -14,7 +14,7 @@ Feature: New User Onboarding (Web)
 
   @landing
   Scenario: Viewing the landing page for the first time
-    When I navigate to "www.tally-tracker.app"
+    When I navigate to "tally-tracker.thinkplay.chatgpt.site"
     Then I should see the landing page
     And I should see the hero section with interactive micro-demo
     And I should see the value proposition clearly

@@ -64,4 +64,13 @@ The hourly `finish-tally-store-releases` follow-up continues these gates and sta
 
 No Apple or Google tip products are configured. The app honestly shows unavailable after loading; no prices or paid services have been invented. Revisit store purchase declarations before activating products `tip_small`, `tip_medium` or `tip_large`.
 
-Policy: https://tally-tracker.app/privacy · Support: https://tally-tracker.app/support · Deletion: https://tally-tracker.app/delete-account
+Staged listing URLs for the next editable store version (8 December 2026):
+
+| Field | URL |
+| --- | --- |
+| Marketing / website | https://tally-tracker.thinkplay.chatgpt.site/ |
+| Support | https://tally-tracker.thinkplay.chatgpt.site/support/ |
+| Privacy policy | https://tally-tracker.thinkplay.chatgpt.site/privacy/ |
+| Account and data deletion | https://tally-tracker.thinkplay.chatgpt.site/delete-account/ |
+
+Apple and Google console readback is required when these fields are applied.

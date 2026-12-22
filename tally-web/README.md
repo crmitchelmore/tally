@@ -39,7 +39,7 @@ Next.js (App Router) web client and REST API backed by Convex. Uses Clerk for au
 ## Convex
 - Server routes call Convex via `ConvexHttpClient` (`src/app/api/v1/_lib/convex-server.ts`).
 - Set `NEXT_PUBLIC_CONVEX_URL` to your deployment.
-- Changes to `convex/schema.ts` or `convex/*.ts` deploy when they merge to `main`: the Deploy Production workflow (`.github/workflows/deploy-production.yml`) deploys Convex before Vercel. Do not run `npx convex deploy` by hand.
+- Release changes to `convex/schema.ts` or `convex/*.ts` through the [web production promotion workflow](../docs/web-production.md). It deploys Convex before Vercel.
 
 ## Offline mode
 - `/offline` uses localStorage only (no auto-sync).

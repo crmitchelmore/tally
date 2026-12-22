@@ -1,0 +1,24 @@
+name: Verify web Alpha
+on:
+  workflow_run:
+    workflows: [CI, E2E Tests]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: web-alpha-evidence-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+jobs:
+  evidence:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: crmitchelmore/app-ci/actions/web-alpha-evidence@fc88cdc0808ce66229e04b96c6085ac6ea0b58ec
+        with:
+          candidate: ${{ github.event.workflow_run.head_sha }}
+          checks: '[{"workflow":"ci.yml","jobs":["web"]},{"workflow":"e2e.yml","jobs":["Web E2E (Playwright)"]}]'
+          device-checks: '["Sign in and record a tally on physical iOS Safari and Android Chrome"]'
+

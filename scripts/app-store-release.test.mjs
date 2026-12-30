@@ -44,6 +44,9 @@ function fakeApi({ versions = [{ id: 'v1', attributes: { versionString: '1.9.0',
       if (pathname === '/v1/reviewSubmissions') {
         return { data: searchParams.get('filter[state]').includes('IN_REVIEW') ? active : (openSubmission ? [openSubmission] : []) };
       }
+      if (pathname.endsWith('/appStoreReviewDetail')) return { data: { attributes: {
+        notes: 'private notes', contactEmail: 'review@example.invalid', demoAccountName: 'private demo',
+      } } };
       if (pathname.endsWith('/appStoreVersionLocalizations')) return { data: [{ id: 'loc', attributes: { locale: 'en-GB' } }] };
       if (pathname.endsWith('/assetLibrary')) return { data: { id: 'lib' } };
       if (pathname === '/v1/appAssetLibraryRefData') return { data: [{ attributes: refData }] };
@@ -108,7 +111,10 @@ test('an active review submission blocks renaming the draft', async () => {
 
 test('dry run reports without mutating', async () => {
   const api = fakeApi();
-  assert.equal((await run(api, { dryRun: true })).status, 'dry-run');
+  const lines = [];
+  assert.equal((await run(api, { dryRun: true, log: line => lines.push(line) })).status, 'dry-run');
+  assert.match(lines.join(' '), /Review contact complete: false/);
+  assert.doesNotMatch(lines.join(' '), /private notes|review@example|private demo/);
   assert.deepEqual(api.mutations(), []);
 });
 

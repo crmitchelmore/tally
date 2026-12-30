@@ -252,7 +252,15 @@ export async function releaseToAppStore(api, {
   await openSubmission(api, { appId, appStoreVersionId: plan.appStoreVersion?.id });
   if (dryRun) {
     if (plan.appStoreVersion) {
+      // Review contact and demo credentials are private. Never print their values.
+      const base = `/v1/appStoreVersions/${plan.appStoreVersion.id}`;
+      const review = (await api.get(`${base}/appStoreReviewDetail?fields[appStoreReviewDetails]=contactEmail,contactFirstName,contactLastName,contactPhone,demoAccountRequired,demoAccountName,notes`)).data?.attributes ?? {};
+      const contact = ['contactEmail', 'contactFirstName', 'contactLastName', 'contactPhone'].every(key => review[key]?.trim());
+      log(`Review contact complete: ${contact}. Demo required: ${review.demoAccountRequired ?? 'unknown'}. Demo name present: ${Boolean(review.demoAccountName)}. Notes present: ${Boolean(review.notes)}.`);
+      log(`Current release mode: ${plan.appStoreVersion.attributes.releaseType ?? 'unknown'}.`);
       for (const localization of (await api.get(`/v1/appStoreVersions/${plan.appStoreVersion.id}/appStoreVersionLocalizations?limit=50`)).data) {
+        const { description, keywords, supportUrl, locale } = localization.attributes;
+        log(`${locale}: description present: ${Boolean(description)}, keywords present: ${Boolean(keywords)}, Tally support URL: ${supportUrl === 'https://tally-tracker.app/support'}.`);
         const placements = await listAll(api, `/v1/appStoreVersionLocalizations/${localization.id}/placements?filter[placementType]=APP_SCREENSHOT&limit=200`);
         const groups = [...new Set(placements.map(p => p.attributes.placementGroup))].join(', ') || 'none';
         log(`${localization.attributes.locale}: ${placements.length} screenshot placement(s) in ${groups}`);

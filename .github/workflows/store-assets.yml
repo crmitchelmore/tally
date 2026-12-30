@@ -6,7 +6,7 @@ on:
         description: Platforms to capture
         type: choice
         default: all
-        options: [all, ios, android]
+        options: [all, ios, android, ios-guest]
   workflow_call:
     inputs:
       platform:
@@ -17,7 +17,7 @@ permissions:
   contents: read
 jobs:
   android:
-    if: inputs.platform != 'ios'
+    if: inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -82,7 +82,33 @@ jobs:
           mise install tuist@4.32.0
           mise exec tuist@4.32.0 -- tuist install
           mise exec tuist@4.32.0 -- tuist generate --no-open
+      - name: Verify account-free first launch on the App Review iPad
+        if: inputs.platform == 'ios-guest'
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          GUEST_ID=$(xcrun simctl create "Tally guest review" com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M3 com.apple.CoreSimulator.SimRuntime.iOS-27-2)
+          trap 'xcrun simctl delete "$GUEST_ID"' EXIT
+          xcodebuild test -workspace Tally.xcworkspace -scheme App \
+            -destination "platform=iOS Simulator,id=$GUEST_ID" -parallel-testing-enabled NO \
+            -only-testing:AppUITests/GuestJourneyTests -resultBundlePath guest.xcresult \
+            IPHONEOS_DEPLOYMENT_TARGET=17.0 CODE_SIGNING_ALLOWED=NO
+      - name: Export guest journey evidence
+        if: always() && inputs.platform == 'ios-guest'
+        working-directory: ios
+        run: |
+          if [ -d guest.xcresult ]; then
+            xcrun xcresulttool export attachments --path guest.xcresult --output-path guest-evidence
+            xcrun xcresulttool get test-results summary --path guest.xcresult > guest-evidence/summary.json
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.platform == 'ios-guest'
+        with:
+          name: ios-guest-evidence
+          path: ios/guest-evidence
+          retention-days: 7
       - name: Capture iPhone and iPad
+        if: inputs.platform != 'ios-guest'
         working-directory: ios
         run: |
           python3 - <<'PY'
@@ -98,6 +124,7 @@ jobs:
               result.check_returncode()
           PY
       - name: Prepare App Store uploads
+        if: inputs.platform != 'ios-guest'
         working-directory: ios
         run: |
           # Keep only the store captures, ordered, as opaque JPEGs ready for App Store Connect.
@@ -119,7 +146,7 @@ jobs:
               print(label, sorted(names))
           PY
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && inputs.platform != 'ios-guest'
         with:
           name: ios-store-screenshots
           path: |

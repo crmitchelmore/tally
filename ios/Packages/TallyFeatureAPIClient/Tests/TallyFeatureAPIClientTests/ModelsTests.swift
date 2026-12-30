@@ -77,6 +77,7 @@ final class ModelsTests: XCTestCase {
         let pastDate = Calendar.current.date(byAdding: .day, value: -10, to: Date())!
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .autoupdatingCurrent
         let startDateString = formatter.string(from: pastDate)
         
         let challenge = Challenge(
@@ -106,6 +107,7 @@ final class ModelsTests: XCTestCase {
         let today = Date()
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .autoupdatingCurrent
         let startDateString = formatter.string(from: today)
         
         let challenge = Challenge(
@@ -135,6 +137,7 @@ final class ModelsTests: XCTestCase {
         let futureDate = Calendar.current.date(byAdding: .day, value: 10, to: Date())!
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .autoupdatingCurrent
         let startDateString = formatter.string(from: futureDate)
         
         let challenge = Challenge(
@@ -164,6 +167,7 @@ final class ModelsTests: XCTestCase {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date())!
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .autoupdatingCurrent
         let startDateString = formatter.string(from: tomorrow)
         
         let challenge = Challenge(

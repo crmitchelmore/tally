@@ -11,6 +11,7 @@ let project = Project(
             deploymentTargets: .iOS("17.0"),
             infoPlist: .default,
             sources: ["Sources/**"],
+            resources: ["Resources/PrivacyInfo.xcprivacy"],
             dependencies: [
                 .project(target: "TallyCore", path: "../TallyCore"),
                 .project(target: "TallyDesign", path: "../TallyDesign"),

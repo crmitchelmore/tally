@@ -57,6 +57,7 @@ let project = Project(
                     "CLERK_PUBLISHABLE_KEY": "$(CLERK_PUBLISHABLE_KEY)",
                     "API_BASE_URL": "$(API_BASE_URL)",
                     "GIT_COMMIT_SHA": "$(GIT_COMMIT_SHA)",
+                    "NSFaceIDUsageDescription": "Use Face ID to confirm your identity when signing in to Tally.",
                     "ITSAppUsesNonExemptEncryption": false,
                     "SENTRY_DSN": "$(SENTRY_DSN)",
                     "POSTHOG_KEY": "$(POSTHOG_KEY)",

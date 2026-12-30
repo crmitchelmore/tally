@@ -40,7 +40,7 @@ public struct ChallengeCardView: View {
                                 .font(.headline)
                                 .foregroundStyle(Color.tallyInk)
                                 .multilineTextAlignment(.leading)
-                            Text("Personal challenge")
+                            Text(challenge.isPublic ? "Public challenge" : "Personal challenge")
                                 .font(.caption)
                                 .foregroundStyle(Color.tallyInkSecondary)
                         }
@@ -105,24 +105,34 @@ public struct ChallengeCardView: View {
                 .foregroundStyle(Color.tallyInkSecondary)
         } else if let stats {
             VStack(alignment: .leading, spacing: 4) {
-                if stats.paceStatus != .none {
-                    Text(paceText(stats.paceStatus))
+                if let summary = statusSummary(stats) {
+                    Text(summary)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Color.tallyInk)
                 }
-                Text("\(stats.daysRemaining) days left")
+                Text(timeSummary(stats))
                     .font(.caption)
                     .foregroundStyle(Color.tallyInkSecondary)
             }
         }
     }
 
-    private func paceText(_ status: PaceStatus) -> String {
-        switch status {
+    private func timeSummary(_ stats: ChallengeStats) -> String {
+        switch stats.daysRemaining {
+        case 0: return challenge.endDate == CalendarDay.formatter().string(from: Date()) ? "Ends today" : "Period ended"
+        case 1: return "1 day left"
+        default: return "\(stats.daysRemaining) days left"
+        }
+    }
+
+    private func statusSummary(_ stats: ChallengeStats) -> String? {
+        if stats.totalCount >= challenge.target { return "Target reached" }
+        if stats.daysRemaining == 0 { return "\(stats.remaining.formatted()) \(challenge.resolvedUnitLabel) short of target" }
+        switch stats.paceStatus {
         case .ahead: return "Ahead of pace"
         case .onPace: return "On pace"
         case .behind: return "Room to catch up"
-        case .none: return ""
+        case .none: return nil
         }
     }
 
@@ -167,7 +177,7 @@ public struct ChallengeCardView: View {
     }
 
     private var accessibilityLabel: String {
-        var label = challenge.name
+        var label = challenge.name + (challenge.isPublic ? ", public challenge" : "")
         
         // Handle future challenges
         if challenge.isFuture, let startsText = challenge.startsInText {
@@ -175,13 +185,8 @@ public struct ChallengeCardView: View {
             label += ", target \(challenge.target) \(challenge.resolvedUnitLabel)"
         } else if let stats = stats {
             label += ", \(stats.totalCount) of \(challenge.target) \(challenge.resolvedUnitLabel)"
-            label += ", \(stats.daysRemaining) days remaining"
-            switch stats.paceStatus {
-            case .ahead: label += ", ahead of pace"
-            case .onPace: label += ", on pace"
-            case .behind: label += ", behind pace"
-            case .none: break
-            }
+            if let summary = statusSummary(stats) { label += ", \(summary)" }
+            label += ", \(timeSummary(stats))"
         } else {
             label += ", 0 of \(challenge.target) \(challenge.resolvedUnitLabel)"
         }

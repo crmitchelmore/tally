@@ -278,10 +278,19 @@ private struct ChallengePickerRow: View {
                     Text("\(total.formatted()) of \(challenge.target.formatted()) \(challenge.resolvedUnitLabel)")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(Color.tallyInkSecondary)
-                    if let startsText = challenge.startsInText, challenge.isFuture {
+                    if let startsText = challenge.startsInText {
                         Text(startsText)
                             .font(.caption)
                             .foregroundStyle(Color.tallyInkSecondary)
+                    } else if challenge.target > 0 {
+                        ProgressView(value: Double(min(max(0, total), challenge.target)), total: Double(challenge.target))
+                            .tint(Color.tallyAccent)
+                            .accessibilityHidden(true)
+                        if total >= challenge.target {
+                            Label("Target reached", systemImage: "checkmark.circle.fill")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.tallyInk)
+                        }
                     }
                 }
                 .multilineTextAlignment(.leading)

@@ -52,6 +52,7 @@ public struct Challenge: Codable, Identifiable, Sendable, Equatable {
     private static let isoDateFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .autoupdatingCurrent
         return formatter
     }()
     

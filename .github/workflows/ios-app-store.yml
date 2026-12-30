@@ -23,6 +23,10 @@ on:
         description: "Capture and replace App Store screenshots"
         type: boolean
         default: true
+      screenshot_run:
+        description: "Optional successful Store Screenshots run from this branch and identical iOS sources"
+        type: string
+        default: ""
       automatic_release:
         type: boolean
         default: false
@@ -53,6 +57,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ios-app-store-submission
@@ -60,7 +65,7 @@ concurrency:
 
 jobs:
   screenshots:
-    if: inputs.screenshots && !inputs.dry_run
+    if: inputs.screenshots && !inputs.dry_run && !inputs.screenshot_run
     uses: ./.github/workflows/store-assets.yml
     with:
       platform: ios
@@ -84,6 +89,40 @@ jobs:
         with:
           name: ios-store-screenshots
           path: store-screenshots
+      - name: Verify existing screenshot source
+        if: inputs.screenshots && inputs.screenshot_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.screenshot_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")
+          jq -e --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" '
+            .event == "workflow_dispatch" and .conclusion == "success" and
+            .path == ".github/workflows/store-assets.yml" and
+            .head_repository.full_name == $repo and .head_branch == $branch
+          ' <<< "$info" >/dev/null
+          source=$(jq -r .head_sha <<< "$info")
+          git fetch --no-tags --depth=1 origin "$source"
+          test "$(git rev-parse "$source:ios")" = "$(git rev-parse HEAD:ios)"
+          echo "Verified iOS sources from $source in screenshot run $RUN."
+      - name: Download verified screenshot set
+        if: inputs.screenshots && inputs.screenshot_run
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.screenshot_run }}
+          name: ios-store-screenshots
+          path: store-screenshots
+      - name: Check both screenshot families before listing changes
+        if: inputs.screenshots && (inputs.screenshot_run || needs.screenshots.result == 'success')
+        run: |
+          for family in iphone ipad; do
+            for screen in 01-progress 02-goal 03-add-entry; do
+              test -s "store-screenshots/store-assets/appstore/$family/$screen.jpg" || exit 1
+            done
+          done
       - name: Resolve version
         id: version
         env:
@@ -116,7 +155,7 @@ jobs:
           WHATS_NEW: ${{ inputs.release_notes }}
           AUTOMATIC_RELEASE: ${{ inputs.automatic_release }}
           DRY_RUN: ${{ inputs.dry_run }}
-          SCREENSHOTS_DIR: ${{ needs.screenshots.result == 'success' && 'store-screenshots/store-assets/appstore' || '' }}
+          SCREENSHOTS_DIR: ${{ inputs.screenshots && (inputs.screenshot_run || needs.screenshots.result == 'success') && 'store-screenshots/store-assets/appstore' || '' }}
         shell: bash
         run: |
           set -o pipefail

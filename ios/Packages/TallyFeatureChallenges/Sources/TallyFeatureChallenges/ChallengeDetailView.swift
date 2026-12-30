@@ -375,10 +375,10 @@ public struct ChallengeDetailView: View {
         let paceMessage = paceMessage(for: stats)
         return VStack(alignment: .leading, spacing: TallySpacing.xs) {
             Text(paceMessage.title)
-                .font(.tallyLabelMedium)
+                .font(.headline)
                 .foregroundColor(paceMessage.color)
             Text(paceMessage.subtitle)
-                .font(.tallyLabelSmall)
+                .font(.subheadline)
                 .foregroundColor(Color.tallyInkSecondary)
         }
         .tallyPadding()
@@ -398,31 +398,24 @@ public struct ChallengeDetailView: View {
             StatCard(label: "Days Left", value: "\(stats.daysRemaining)")
             StatCard(label: "Per Day Needed", value: String(format: "%.1f", stats.perDayRequired))
             StatCard(label: "Current Pace", value: String(format: "%.1f", stats.currentPace))
-            StatCard(label: "Current Streak", value: "\(stats.streakCurrent)")
-            StatCard(label: "Best Streak", value: "\(stats.streakBest)")
-            StatCard(label: "Daily Average", value: String(format: "%.1f", stats.dailyAverage))
-            
-            if let bestDay = stats.bestDay {
-                StatCard(label: "Best Day", value: "\(bestDay.count) \(challenge.resolvedUnitLabel)")
-            }
         }
     }
 
     private func streaksAndRecordsSection(_ stats: ChallengeStats) -> some View {
         VStack(alignment: .leading, spacing: TallySpacing.md) {
             Text("Streaks & Records")
-                .font(.tallyTitleSmall)
+                .font(.title3.weight(.semibold))
                 .foregroundColor(Color.tallyInk)
             
             VStack(spacing: TallySpacing.sm) {
                 RecordRow(
                     label: "Current Streak",
-                    value: "\(stats.streakCurrent) days"
+                    value: stats.streakCurrent == 1 ? "1 day" : "\(stats.streakCurrent) days"
                 )
                 
                 RecordRow(
                     label: "Best Streak",
-                    value: "\(stats.streakBest) days"
+                    value: stats.streakBest == 1 ? "1 day" : "\(stats.streakBest) days"
                 )
                 
                 if let bestDay = stats.bestDay {
@@ -551,8 +544,7 @@ public struct ChallengeDetailView: View {
     }
     
     private func formatDate(_ isoString: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
+        let formatter = CalendarDay.formatter()
         
         guard let date = formatter.date(from: isoString) else {
             return isoString
@@ -607,32 +599,26 @@ public struct ChallengeDetailView: View {
 
     private func paceMessage(for stats: ChallengeStats) -> (title: String, subtitle: String, color: Color) {
         let unitLabel = challenge.resolvedUnitLabel
-        let behindBy = max(0, expectedByNow(for: stats) - stats.totalCount)
+        let behindBy = ChallengeProgress.paceGap(target: challenge.target, stats: stats)
         let bestDayCount = stats.bestDay?.count ?? 0
+        if stats.remaining == 0 {
+            return ("Target reached", "Best day: \(bestDayCount) \(unitLabel)", Color.tallySuccess)
+        }
+        if stats.daysRemaining == 0 {
+            return ("\(stats.remaining) \(unitLabel) short of target", "Best day: \(bestDayCount) \(unitLabel)", Color.tallyInk)
+        }
         switch stats.paceStatus {
         case .ahead:
             return ("You're ahead of pace!", "Current pace: \(String(format: "%.1f", stats.currentPace))/day · Best day: \(bestDayCount) \(unitLabel)", Color.tallySuccess)
         case .onPace:
             return ("Right on track.", "Current pace: \(String(format: "%.1f", stats.currentPace))/day · Best day: \(bestDayCount) \(unitLabel)", Color.tallyInk)
         case .behind:
-            return ("Behind by \(behindBy) \(unitLabel)", "Current pace: \(String(format: "%.1f", stats.currentPace))/day · Best day: \(bestDayCount) \(unitLabel)", Color.tallyWarning)
+            return ("\(behindBy) \(unitLabel) to get back on pace", "Current pace: \(String(format: "%.1f", stats.currentPace))/day · Best day: \(bestDayCount) \(unitLabel)", Color.tallyInk)
         case .none:
             return ("Set your pace", "Log an entry to see pace insights.", Color.tallyInkSecondary)
         }
     }
 
-    private func expectedByNow(for stats: ChallengeStats) -> Int {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
-        guard let startDate = formatter.date(from: challenge.startDate),
-              let endDate = formatter.date(from: challenge.endDate) else {
-            return 0
-        }
-        let totalDays = max(1, Calendar.current.dateComponents([.day], from: startDate, to: endDate).day ?? 0)
-        let expected = (Double(stats.daysElapsed) / Double(totalDays)) * Double(challenge.target)
-        return Int(expected.rounded(.up))
-    }
-    
     private var entrySortControls: some View {
         HStack(spacing: TallySpacing.sm) {
             Text("Sort by")
@@ -726,8 +712,7 @@ private struct DayDrilldownSheet: View {
     }
     
     private func formattedDate(_ iso: String) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
+        let formatter = CalendarDay.formatter()
         guard let date = formatter.date(from: iso) else { return iso }
         let display = DateFormatter()
         display.dateStyle = .medium
@@ -825,8 +810,7 @@ private struct RecentEntryRow: View {
     let onDelete: () -> Void
     
     static let dateFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
+        let formatter = CalendarDay.formatter()
         return formatter
     }()
     

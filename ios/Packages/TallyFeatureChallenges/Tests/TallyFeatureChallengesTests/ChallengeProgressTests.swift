@@ -25,6 +25,18 @@ final class ChallengeProgressTests: XCTestCase {
         XCTAssertEqual(stats.paceStatus, .behind)
     }
 
+    func testPaceGapUsesInclusiveDurationAndStopsAtTarget() {
+        func gap(_ dayNumber: Int, _ total: Int) -> Int {
+            let stats = ChallengeProgress.updating(challenge: challenge, total: total, today: day(dayNumber), calendar: calendar)
+            return ChallengeProgress.paceGap(target: challenge.target, stats: stats)
+        }
+        XCTAssertEqual(gap(1, 0), 17)
+        XCTAssertEqual(gap(15, 25), 225)
+        XCTAssertEqual(gap(29, 25), 459)
+        XCTAssertEqual(gap(30, 25), 475)
+        XCTAssertEqual(gap(30, 501), 0)
+    }
+
     func testCachedProgressAdvancesWithoutChangingTheTotal() {
         let cached = ChallengeProgress.updating(challenge: challenge, total: 25, today: day(8), calendar: calendar)
         let refreshed = ChallengeProgress.updating(challenge: challenge, total: cached.totalCount, previous: cached, today: day(9), calendar: calendar)

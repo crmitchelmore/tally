@@ -4,6 +4,13 @@ import TallyFeatureAPIClient
 /// Refreshes progress and derives records when the complete entry history is available.
 /// Uses the API's inclusive duration, daily pace, and five-percent pace tolerance.
 enum ChallengeProgress {
+    /// Both endpoints count. The last day is when the full target is due.
+    static func paceGap(target: Int, stats: ChallengeStats) -> Int {
+        let duration = max(1, stats.daysElapsed + stats.daysRemaining)
+        let expected = (Double(target) * Double(stats.daysElapsed) / Double(duration)).rounded(.up)
+        return max(0, Int(expected) - stats.totalCount)
+    }
+
     static func updating(challenge: Challenge, total: Int, previous: ChallengeStats? = nil, dailyAverage: Double? = nil, entries: [Entry]? = nil, today: Date = Date(), calendar: Calendar = .current) -> ChallengeStats {
         let formatter = CalendarDay.formatter(timeZone: calendar.timeZone)
         let today = calendar.startOfDay(for: today)

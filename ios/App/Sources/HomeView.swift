@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var followedChallenges: [PublicChallenge] = []
     @State private var deletedChallenge: Challenge?
     
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     
     let onOpenSettings: () -> Void
@@ -139,6 +140,14 @@ struct HomeView: View {
                     )
                 }
                 .tallyPadding(.horizontal)
+
+                if horizontalSizeClass == .compact,
+                   !challengesManager.activeChallenges.isEmpty,
+                   challengesManager.dashboardConfig.visiblePanels.contains(.highlights),
+                   let stats = challengesManager.dashboardStats {
+                    DashboardHighlightsView(stats: stats)
+                        .padding(.top, TallySpacing.md)
+                }
 
                 ChallengeListView(
                     manager: challengesManager,

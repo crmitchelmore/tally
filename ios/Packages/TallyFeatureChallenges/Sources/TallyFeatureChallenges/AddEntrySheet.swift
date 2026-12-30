@@ -315,6 +315,7 @@ public struct AddEntrySheet: View {
                 .fixedSize()
                 .frame(maxWidth: .infinity)
             }
+            .defaultScrollAnchor(.center)
             .scrollBounceBehavior(.basedOnSize)
         }
     }

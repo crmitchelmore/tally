@@ -544,7 +544,8 @@ jobs:
             await core.summary.addRaw(`Build ${buildId} processed. Group access verified; beta review ${result.betaReview}.`).write();
 
       - name: Create GitHub Release
-        if: success()
+        # A branch dispatch must not create a public tag on the default branch.
+        if: success() && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
         continue-on-error: true
         uses: actions/github-script@v9
         with:

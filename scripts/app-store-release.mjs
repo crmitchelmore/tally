@@ -221,7 +221,7 @@ async function submitForReview(api, { appId, appStoreVersion, log }) {
 }
 
 export async function releaseToAppStore(api, {
-  appId, version, buildNumber, screenshots = {}, whatsNew, dryRun = false,
+  appId, version, buildNumber, screenshots = {}, whatsNew, dryRun = false, automaticRelease = false,
   log = console.log, sleep = ms => new Promise(r => setTimeout(r, ms)),
 }) {
   const build = await findBuild(api, { appId, version, buildNumber });
@@ -258,6 +258,7 @@ export async function releaseToAppStore(api, {
         log(`${localization.attributes.locale}: ${placements.length} screenshot placement(s) in ${groups}`);
       }
     }
+    if (automaticRelease) log('Dry run: would set automatic release after approval.');
     log(`Dry run: would attach build ${number}, replace screenshots for ${Object.keys(screenshots).join(', ') || 'no devices'}${hasRelease && whatsNew ? ', set release notes' : ''} and submit for review.`);
     return { status: 'dry-run', buildId: build.id };
   }
@@ -278,6 +279,17 @@ export async function releaseToAppStore(api, {
     if (library) await placeScreenshots(api, { localization, ...library, log });
   }
 
+  if (automaticRelease) {
+    const target = `/v1/appStoreVersions/${appStoreVersion.id}`;
+    await api.patch(target, { data: {
+      type: 'appStoreVersions', id: appStoreVersion.id, attributes: { releaseType: 'AFTER_APPROVAL' },
+    } });
+    const confirmed = (await api.get(target)).data;
+    if (confirmed.attributes.versionString !== version || confirmed.attributes.releaseType !== 'AFTER_APPROVAL') {
+      throw new Error('Automatic release after approval was not confirmed for the selected version');
+    }
+    log(`Verified automatic release after approval for ${version}.`);
+  }
   const submissionId = await submitForReview(api, { appId, appStoreVersion, log });
   return { status: 'submitted', buildId: build.id, submissionId };
 }
@@ -291,6 +303,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const result = await releaseToAppStore(api, {
     appId: env.APP_ID, version: env.VERSION, buildNumber: env.BUILD_NUMBER || undefined,
     screenshots: env.SCREENSHOTS_DIR ? await loadScreenshots(env.SCREENSHOTS_DIR) : {},
+    automaticRelease: env.AUTOMATIC_RELEASE === 'true',
     whatsNew: env.WHATS_NEW || undefined, dryRun: env.DRY_RUN === 'true',
   });
   console.log(JSON.stringify(result));

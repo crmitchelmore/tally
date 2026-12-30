@@ -39,6 +39,7 @@ function fakeApi({ versions = [{ id: 'v1', attributes: { versionString: '1.9.0',
         return { data: exact ? builds.filter(b => b.attributes.version === exact) : builds };
       }
       if (pathname.endsWith('/appStoreVersions')) return { data: versions };
+      if (pathname === '/v1/appStoreVersions/v1') return { data: versions[0] };
       if (pathname === '/v1/appStoreVersions/v1/build') return { data: { id: 'b2' } };
       if (pathname === '/v1/reviewSubmissions') {
         return { data: searchParams.get('filter[state]').includes('IN_REVIEW') ? active : (openSubmission ? [openSubmission] : []) };
@@ -226,4 +227,17 @@ test('a failed review submission lookup only stops when no version is in flight'
   const draft = failing(fakeApi());
   await assert.rejects(run(draft), /500/);
   assert.deepEqual(draft.mutations(), []);
+});
+
+test('automatic release is opt-in, verified before submission, and read-only in dry runs', async () => {
+  const attributes = { versionString: '1.12.0', appVersionState: 'REJECTED', releaseType: 'MANUAL' };
+  const api = fakeApi({ versions: [{ id: 'v1', attributes }] });
+  await run(api, { automaticRelease: true, dryRun: true });
+  assert.deepEqual(api.mutations(), []);
+  await assert.rejects(run(api, { automaticRelease: true }), /Automatic release after approval was not confirmed/);
+  assert.equal(api.mutations().some(m => m.startsWith('POST')), false);
+  assert.deepEqual(api.calls.find(c => c.method === 'PATCH' && c.path === '/v1/appStoreVersions/v1').body.data.attributes,
+    { releaseType: 'AFTER_APPROVAL' });
+  attributes.releaseType = 'AFTER_APPROVAL';
+  assert.equal((await run(api, { automaticRelease: true })).status, 'submitted');
 });

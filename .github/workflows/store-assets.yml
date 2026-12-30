@@ -89,6 +89,8 @@ jobs:
           set -euo pipefail
           GUEST_ID=$(xcrun simctl create "Tally guest review" com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M3 com.apple.CoreSimulator.SimRuntime.iOS-27-2)
           trap 'xcrun simctl delete "$GUEST_ID"' EXIT
+          # Wait for first-boot services before XCTest tries to connect to testmanagerd.
+          xcrun simctl bootstatus "$GUEST_ID" -b
           xcodebuild test -workspace Tally.xcworkspace -scheme App \
             -destination "platform=iOS Simulator,id=$GUEST_ID" -parallel-testing-enabled NO \
             -only-testing:AppUITests/GuestJourneyTests -resultBundlePath guest.xcresult \

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ascClient, releaseToAppStore, loadScreenshots } from './app-store-release.mjs';
+import { ascClient, releaseToAppStore, loadScreenshots, waitForReviewVisibility } from './app-store-release.mjs';
 
 const refData = {
   displayClasses: [
@@ -260,4 +260,23 @@ test('retrying a screenshot reserves a new library name and keeps the original f
     assert.ok(!names.has(referenceName));
     names.add(referenceName);
   }
+});
+
+test('readback tolerates a stale draft without submitting twice', async () => {
+  const states = ['READY_FOR_REVIEW', 'READY_FOR_REVIEW', 'WAITING_FOR_REVIEW'];
+  const api = { get: async target => {
+    assert.equal(target, '/v1/appStoreVersions/version');
+    return { data: { attributes: { appVersionState: states.shift() } } };
+  } };
+  const delays = [];
+  await waitForReviewVisibility(api, 'version', ms => delays.push(ms));
+  assert.deepEqual(delays, [5000, 5000]);
+  assert.deepEqual(states, []);
+});
+
+test('a persistent draft eventually reaches the exact candidate gate', async () => {
+  const api = { get: async () => ({ data: { attributes: { appStoreState: 'READY_FOR_REVIEW' } } }) };
+  let waits = 0;
+  await waitForReviewVisibility(api, 'version', () => { waits++; });
+  assert.equal(waits, 11);
 });

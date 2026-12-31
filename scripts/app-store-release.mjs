@@ -302,7 +302,17 @@ export async function releaseToAppStore(api, {
     log(`Verified automatic release after approval for ${version}.`);
   }
   const submissionId = await submitForReview(api, { appId, appStoreVersion, log });
-  return { status: 'submitted', buildId: build.id, submissionId };
+  return { status: 'submitted', buildId: build.id, submissionId, versionId: appStoreVersion.id };
+}
+
+// Apple may acknowledge the submission while the version still reads READY_FOR_REVIEW.
+// Retry only reads. The subsequent shared gate verifies the exact attached build.
+export async function waitForReviewVisibility(api, versionId, sleep = ms => new Promise(r => setTimeout(r, ms))) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const state = versionState((await api.get(`/v1/appStoreVersions/${versionId}`)).data);
+    if (!['READY_FOR_REVIEW', 'PREPARE_FOR_SUBMISSION'].includes(state)) return;
+    if (attempt < 11) await sleep(5000);
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -318,6 +328,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     whatsNew: env.WHATS_NEW || undefined, dryRun: env.DRY_RUN === 'true',
   });
   console.log(JSON.stringify(result));
+  if (result.status === 'submitted') await waitForReviewVisibility(api, result.versionId);
   if (env.GITHUB_OUTPUT) {
     const { appendFile } = await import('node:fs/promises');
     await appendFile(env.GITHUB_OUTPUT, `status=${result.status}\n`);

@@ -114,6 +114,9 @@ async function uploadScreenshots(api, { appId, screenshots, log, sleep }) {
   const familyOfGroup = new Map(ref.placementProfileGroups.map(g => [g.placementProfileGroupId, familyOfClass.get(g.displayClassId)]));
   const mappings = ref.placementTypes.find(t => t.placementTypeId === 'APP_SCREENSHOT')?.specMappings ?? [];
 
+  // Reference names are unique across the app's library, even after
+  // placements are removed or a previous submission stopped mid-upload.
+  const batch = crypto.randomUUID().slice(0, 12);
   const uploads = [];
   for (const [family, files] of Object.entries(screenshots)) {
     for (const file of files) {
@@ -121,7 +124,7 @@ async function uploadScreenshots(api, { appId, screenshots, log, sleep }) {
       const name = path.basename(file);
       const reserved = (await api.post('/v1/appAssetLibraryImages', { data: {
         type: 'appAssetLibraryImages',
-        attributes: { fileName: name, fileSize: bytes.length, category: 'APP_SCREENSHOTS_AND_PREVIEWS', referenceName: `${family} ${name}` },
+        attributes: { fileName: name, fileSize: bytes.length, category: 'APP_SCREENSHOTS_AND_PREVIEWS', referenceName: `${family} ${name} ${batch}` },
         relationships: { assetLibrary: { data: { type: 'appAssetLibraries', id: library.id } } },
       } })).data;
       for (const operation of reserved.attributes.uploadOperations) await api.upload(operation, bytes);

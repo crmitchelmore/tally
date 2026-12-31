@@ -247,3 +247,17 @@ test('automatic release is opt-in, verified before submission, and read-only in 
   attributes.releaseType = 'AFTER_APPROVAL';
   assert.equal((await run(api, { automaticRelease: true })).status, 'submitted');
 });
+
+test('retrying a screenshot reserves a new library name and keeps the original file name', async () => {
+  const screenshots = await iphoneScreenshots();
+  const names = new Set(['IPHONE 01-progress.jpg']);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const api = fakeApi();
+    await run(api, { screenshots });
+    const { fileName, referenceName } = api.calls.find(c => c.path === '/v1/appAssetLibraryImages').body.data.attributes;
+    assert.equal(fileName, '01-progress.jpg');
+    assert.ok(referenceName.startsWith('IPHONE 01-progress.jpg '));
+    assert.ok(!names.has(referenceName));
+    names.add(referenceName);
+  }
+});
